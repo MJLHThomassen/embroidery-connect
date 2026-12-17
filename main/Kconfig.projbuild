@@ -1,0 +1,29 @@
+menu "Embroidery Connect"
+
+choice EC_BOARD
+    prompt "Board"
+    default BOARD_S3_ZERO
+
+config BOARD_S3_ZERO
+    bool "Waveshare ESP32-S3-Zero (4 MB flash, WS2812 on GPIO21)"
+config BOARD_T_DONGLE_S3
+    bool "LilyGO T-Dongle-S3 (16 MB flash, TF slot, APA102)"
+config BOARD_GENERIC_HEADLESS
+    bool "Generic ESP32-S3 dongle without a screen"
+endchoice
+
+config EC_GENERIC_LED_GPIO
+    int "WS2812 GPIO on a generic board (-1 for none)"
+    depends on BOARD_GENERIC_HEADLESS
+    default -1
+    range -1 48
+
+config EC_HOSTNAME
+    string "mDNS hostname"
+    default "diy-stick"
+
+config EC_SETUP_SSID
+    string "Setup access point name"
+    default "DIY-Stick-Setup"
+
+endmenu

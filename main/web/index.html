@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embroidery Connect</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f5f5f7; --card:#fff; --fg:#1d1d1f; --muted:#6e6e73; --line:#d9d9de; --accent:#0a6cff; --bad:#c62828; --ok:#2e7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111214; --card:#1c1d21; --fg:#f2f2f4; --muted:#9a9aa2; --line:#33343a; --accent:#4c9aff; --bad:#ef6a6a; --ok:#6fcf74; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:640px; margin:0 auto; padding:12px; }
+  h1 { font-size:1.4rem; margin:8px 0 12px; }
+  h2 { font-size:1rem; margin:0 0 8px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--accent); }
+  button.danger { border-color:var(--bad); color:var(--bad); background:transparent; }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=text], input[type=password], input[type=file] { font:inherit; width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; margin:4px 0 8px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .muted { color:var(--muted); font-size:.9rem; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0; }
+  dt { color:var(--muted); }
+  dd { margin:0; word-break:break-all; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; gap:8px; align-items:center; justify-content:space-between; padding:8px 0; border-top:1px solid var(--line); }
+  li:first-child { border-top:0; }
+  li .name { word-break:break-all; flex:1; }
+  li .size { color:var(--muted); font-size:.85rem; white-space:nowrap; }
+  .ok { color:var(--ok); }
+  .err { color:var(--bad); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Embroidery Connect</h1>
+
+  <section id="login" class="hidden">
+    <h2>Access code</h2>
+    <p class="muted">Enter the 8-digit code. While the stick is in Wi-Fi setup mode it is shown at the top of the setup page.</p>
+    <input id="codeInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8 digits">
+    <button id="codeSave">Save</button>
+    <div id="codeMsg" class="err"></div>
+  </section>
+
+  <section>
+    <h2>Status</h2>
+    <dl>
+      <dt>Machine (USB)</dt><dd id="stUsb">...</dd>
+      <dt>Storage</dt><dd id="stStorage">...</dd>
+      <dt>Address</dt><dd id="stIp">...</dd>
+      <dt>Free space</dt><dd id="stFree">...</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Upload designs</h2>
+    <label class="muted" for="folder">Folder on the drive (optional, e.g. EMB/Embf)</label>
+    <input id="folder" type="text" autocapitalize="off" autocomplete="off" placeholder="EMB/Embf">
+    <input id="pick" type="file" multiple accept=".pes,.jef,.dst,.exp,.vp3,.hus,.vip,.xxx,.sew,.pec,.pcs,.shv,.csd,.10o,.u01,.tbf,.phc,.dsb,.dsz,.zsk,.tap,.gnc,.emd,.pof,.edr">
+    <div class="row"><button id="upload">Upload</button></div>
+    <ul id="results"></ul>
+  </section>
+
+  <section>
+    <h2>Files</h2>
+    <p class="muted">Listing or changing files briefly removes the drive from the machine.</p>
+    <div class="row"><button id="refresh" class="secondary">Refresh</button></div>
+    <div id="listMsg" class="muted"></div>
+    <ul id="files"></ul>
+  </section>
+
+  <section>
+    <h2>Device</h2>
+    <div class="row">
+      <button id="rescan" class="secondary">Rescan drive</button>
+      <button id="forget" class="danger">Forget Wi-Fi</button>
+    </div>
+    <div id="devMsg" class="muted"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var KEY = "ec-code";
+  var $ = function (id) { return document.getElementById(id); };
+
+  function getCode() { return localStorage.getItem(KEY) || ""; }
+  function showLogin(msg) {
+    $("login").classList.remove("hidden");
+    $("codeMsg").textContent = msg || "";
+  }
+
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ "X-Access-Code": getCode() }, opts.headers || {});
+    return fetch(path, opts).then(function (r) {
+      if (r.status === 401) {
+        localStorage.removeItem(KEY);
+        showLogin("Wrong or missing access code.");
+      }
+      return r;
+    });
+  }
+
+  function errorText(r) {
+    return r.text().then(function (t) {
+      try { return JSON.parse(t).error || ("HTTP " + r.status); } catch (e) { return "HTTP " + r.status; }
+    });
+  }
+
+  function fmt(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+    return (n / 1073741824).toFixed(2) + " GB";
+  }
+
+  function loadStatus() {
+    return fetch("/api/status").then(function (r) { return r.json(); }).then(function (s) {
+      $("stUsb").textContent = s.usbHost ? "Connected" : "Not connected";
+      $("stStorage").textContent = s.storage + (s.busy ? " (in use)" : "");
+      $("stIp").textContent = (s.ip || "-") + " / " + s.hostname + ".local";
+    }).catch(function () {
+      $("stUsb").textContent = "Unreachable";
+    });
+  }
+
+  function loadFiles() {
+    if (!getCode()) { showLogin(); return Promise.resolve(); }
+    $("listMsg").textContent = "Loading...";
+    return api("/api/files").then(function (r) {
+      if (!r.ok) { return errorText(r).then(function (m) { $("listMsg").textContent = "Could not list files: " + m; }); }
+      return r.json().then(function (d) {
+        $("stFree").textContent = fmt(d.free) + " of " + fmt(d.total);
+        var ul = $("files");
+        ul.textContent = "";
+        d.files.sort(function (a, b) { return a.path.localeCompare(b.path); });
+        d.files.forEach(function (f) {
+          var li = document.createElement("li");
+          var name = document.createElement("span");
+          name.className = "name";
+          name.textContent = f.path;
+          var size = document.createElement("span");
+          size.className = "size";
+          size.textContent = fmt(f.size);
+          var del = document.createElement("button");
+          del.className = "danger";
+          del.textContent = "Delete";
+          del.onclick = function () { removeFile(f.path); };
+          li.append(name, size, del);
+          ul.appendChild(li);
+        });
+        $("listMsg").textContent = d.files.length ? (d.truncated ? "Showing the first " + d.files.length + " files." : "") : "No files yet.";
+      });
+    }).catch(function () { $("listMsg").textContent = "Device unreachable."; });
+  }
+
+  function removeFile(path) {
+    if (!confirm("Delete " + path + "?")) return;
+    api("/files?path=" + encodeURIComponent(path), { method: "DELETE" }).then(function (r) {
+      if (r.ok) return loadFiles();
+      return errorText(r).then(function (m) { alert("Delete failed: " + m); });
+    });
+  }
+
+  function cleanFolder(v) {
+    return v.replace(/\\/g, "/").split("/").map(function (p) { return p.trim(); }).filter(Boolean).join("/");
+  }
+
+  function sendOne(file, path, replace, li, status) {
+    status.className = "";
+    status.textContent = "Uploading...";
+    var url = "/files?path=" + encodeURIComponent(path) + (replace ? "&replace=1" : "");
+    return api(url, { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } }).then(function (r) {
+      if (r.ok) {
+        status.className = "ok";
+        status.textContent = "Uploaded";
+        return;
+      }
+      return errorText(r).then(function (m) {
+        status.className = "err";
+        status.textContent = r.status === 409 ? "Already on the drive" : m;
+        if (r.status === 409) {
+          var btn = document.createElement("button");
+          btn.className = "secondary";
+          btn.textContent = "Replace";
+          btn.onclick = function () {
+            btn.remove();
+            sendOne(file, path, true, li, status).then(loadFiles);
+          };
+          li.appendChild(btn);
+        }
+      });
+    }).catch(function () {
+      status.className = "err";
+      status.textContent = "Connection lost";
+    });
+  }
+
+  function uploadAll() {
+    var files = Array.prototype.slice.call($("pick").files);
+    if (!files.length) return;
+    if (!getCode()) { showLogin(); return; }
+    var folder = cleanFolder($("folder").value);
+    var list = $("results");
+    list.textContent = "";
+    $("upload").disabled = true;
+    var chain = Promise.resolve();
+    files.forEach(function (file) {
+      var path = folder ? folder + "/" + file.name : file.name;
+      var li = document.createElement("li");
+      var name = document.createElement("span");
+      name.className = "name";
+      name.textContent = path;
+      var status = document.createElement("span");
+      li.append(name, status);
+      list.appendChild(li);
+      chain = chain.then(function () { return sendOne(file, path, false, li, status); });
+    });
+    chain.then(function () {
+      $("upload").disabled = false;
+      $("pick").value = "";
+      return loadFiles();
+    });
+  }
+
+  $("upload").onclick = uploadAll;
+  $("refresh").onclick = function () { loadStatus(); loadFiles(); };
+
+  $("codeSave").onclick = function () {
+    var v = $("codeInput").value.trim();
+    if (!/^\d{8}$/.test(v)) { $("codeMsg").textContent = "The code is 8 digits."; return; }
+    localStorage.setItem(KEY, v);
+    $("login").classList.add("hidden");
+    $("codeInput").value = "";
+    loadFiles();
+  };
+
+  $("rescan").onclick = function () {
+    $("devMsg").textContent = "Rescanning...";
+    api("/api/rescan", { method: "POST" }).then(function (r) {
+      $("devMsg").textContent = r.ok ? "The machine should see the drive re-inserted." : "Rescan failed.";
+      loadStatus();
+    }).catch(function () { $("devMsg").textContent = "Device unreachable."; });
+  };
+
+  $("forget").onclick = function () {
+    if (!confirm("Forget the saved Wi-Fi network? The stick restarts in setup mode.")) return;
+    api("/api/forget-wifi", { method: "POST" }).then(function (r) {
+      $("devMsg").textContent = r.ok ? "Restarting in setup mode. Join the stick's Wi-Fi network to set it up again." : "Request failed.";
+    }).catch(function () { $("devMsg").textContent = "Device unreachable."; });
+  };
+
+  loadStatus();
+  if (getCode()) loadFiles(); else showLogin();
+})();
+</script>
+</body>
+</html>

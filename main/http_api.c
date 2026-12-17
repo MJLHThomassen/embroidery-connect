@@ -1,0 +1,809 @@
+#include <errno.h>
+#include <dirent.h>
+#include <inttypes.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_http_server.h"
+#include "esp_log.h"
+#include "esp_random.h"
+#include "nvs.h"
+#include "sdkconfig.h"
+
+#include "board.h"
+#include "http_api.h"
+#include "status_led.h"
+#include "storage.h"
+#include "wifi_prov.h"
+
+#define CODE_LEN          8
+#define REL_MAX           95
+#define MAX_COMPONENTS    4
+#define PATH_BUF          160
+#define QUERY_BUF         320
+#define MAX_UPLOAD        8388608u
+#define SPARE_BYTES       (16u * 1024u)
+#define RECV_CHUNK        4096
+#define MAX_STALLS        20
+#define MAX_LIST          500
+#define MAX_DEPTH         3
+#define LIST_CAP_LIMIT    (160u * 1024u)
+#define TEMP_FILE         STORAGE_MOUNT "/.ec-upload.tmp"
+#define OLD_FILE          STORAGE_MOUNT "/.ec-replaced.tmp"
+
+extern const char index_html_start[] asm("_binary_index_html_start");
+extern const char index_html_end[] asm("_binary_index_html_end");
+
+static const char *TAG = "http_api";
+
+static char s_code[CODE_LEN + 1];
+static bool s_temp_checked;
+
+typedef struct {
+    size_t received;
+    bool socket_dead;
+} upload_ctx_t;
+
+typedef struct {
+    char *buf;
+    size_t len;
+    size_t cap;
+    int count;
+    bool truncated;
+    bool oom;
+} listing_t;
+
+static void generate_code(void)
+{
+    for (int i = 0; i < CODE_LEN; i++) {
+        uint32_t v;
+        // Reject the top sliver of the range so every digit is equally likely.
+        do {
+            v = esp_random();
+        } while (v >= 4294967290u);
+        s_code[i] = '0' + (v % 10);
+    }
+    s_code[CODE_LEN] = 0;
+}
+
+static bool code_is_well_formed(const char *s)
+{
+    if (strlen(s) != CODE_LEN) {
+        return false;
+    }
+    for (int i = 0; i < CODE_LEN; i++) {
+        if (s[i] < '0' || s[i] > '9') {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void load_or_create_code(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("http", NVS_READWRITE, &h) != ESP_OK) {
+        ESP_LOGW(TAG, "NVS unavailable, access code will not survive a reboot");
+        generate_code();
+        return;
+    }
+    size_t size = sizeof(s_code);
+    if (nvs_get_str(h, "code", s_code, &size) == ESP_OK && code_is_well_formed(s_code)) {
+        nvs_close(h);
+        return;
+    }
+    generate_code();
+    if (nvs_set_str(h, "code", s_code) != ESP_OK || nvs_commit(h) != ESP_OK) {
+        ESP_LOGW(TAG, "could not store the access code");
+    }
+    nvs_close(h);
+}
+
+const char *http_api_access_code(void)
+{
+    return s_code;
+}
+
+static bool authorized(httpd_req_t *req)
+{
+    size_t n = httpd_req_get_hdr_value_len(req, "X-Access-Code");
+    if (n != CODE_LEN) {
+        return false;
+    }
+    char given[CODE_LEN + 1];
+    if (httpd_req_get_hdr_value_str(req, "X-Access-Code", given, sizeof(given)) != ESP_OK) {
+        return false;
+    }
+    uint8_t diff = 0;
+    for (int i = 0; i < CODE_LEN; i++) {
+        diff |= (uint8_t)(given[i] ^ s_code[i]);
+    }
+    return diff == 0;
+}
+
+static const char *status_line(int code)
+{
+    switch (code) {
+    case 201: return "201 Created";
+    case 400: return "400 Bad Request";
+    case 408: return "408 Request Timeout";
+    case 409: return "409 Conflict";
+    case 503: return "503 Service Unavailable";
+    case 507: return "507 Insufficient Storage";
+    default:  return "500 Internal Server Error";
+    }
+}
+
+static const char *code_message(int code)
+{
+    switch (code) {
+    case 400: return "upload incomplete";
+    case 408: return "upload timed out";
+    case 409: return "file exists";
+    case 503: return "drive busy";
+    case 507: return "not enough free space";
+    default:  return "storage error";
+    }
+}
+
+static esp_err_t send_json(httpd_req_t *req, const char *status, const char *body)
+{
+    httpd_resp_set_status(req, status);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, body, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t send_error(httpd_req_t *req, const char *status, const char *msg)
+{
+    char body[96];
+    snprintf(body, sizeof(body), "{\"error\":\"%s\"}", msg);
+    return send_json(req, status, body);
+}
+
+// Returning ESP_FAIL makes the server close the socket, which is what we want when part of the
+// request body is still unread.
+static esp_err_t reject_and_close(httpd_req_t *req, const char *status, const char *msg)
+{
+    send_error(req, status, msg);
+    return ESP_FAIL;
+}
+
+static esp_err_t send_no_content(httpd_req_t *req)
+{
+    httpd_resp_set_status(req, "204 No Content");
+    return httpd_resp_send(req, NULL, 0);
+}
+
+static void show_net_led(void)
+{
+    net_state_t s = wifi_prov_state();
+    status_led_set(s == NET_SETUP_AP ? LED_SETUP : s == NET_CONNECTING ? LED_CONNECTING : LED_ONLINE);
+}
+
+static esp_err_t drive_take(void)
+{
+    status_led_set(LED_BUSY);
+    esp_err_t err = storage_begin_local();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "storage_begin_local failed: %s", esp_err_to_name(err));
+        show_net_led();
+    }
+    return err;
+}
+
+static void drive_give(void)
+{
+    storage_end_local();
+    show_net_led();
+}
+
+static void drop_stale_temp(void)
+{
+    if (s_temp_checked) {
+        return;
+    }
+    s_temp_checked = true;
+    if (unlink(TEMP_FILE) == 0) {
+        ESP_LOGW(TAG, "removed stale upload temp file");
+    }
+}
+
+static int hex_val(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static bool url_decode(const char *in, char *out, size_t cap)
+{
+    size_t o = 0;
+    for (size_t i = 0; in[i]; i++) {
+        char c = in[i];
+        if (c == '%') {
+            int hi = hex_val(in[i + 1]);
+            int lo = hi < 0 ? -1 : hex_val(in[i + 2]);
+            if (hi < 0 || lo < 0) {
+                return false;
+            }
+            c = (char)(hi * 16 + lo);
+            i += 2;
+            if (c == 0) {
+                return false;
+            }
+        }
+        if (o + 1 >= cap) {
+            return false;
+        }
+        out[o++] = c;
+    }
+    out[o] = 0;
+    return true;
+}
+
+static bool utf8_valid(const char *s, size_t n)
+{
+    const uint8_t *p = (const uint8_t *)s;
+    size_t i = 0;
+    while (i < n) {
+        uint8_t c = p[i];
+        size_t extra;
+        uint32_t cp;
+        uint32_t min;
+        if (c < 0x80) { i++; continue; }
+        else if ((c & 0xE0) == 0xC0) { extra = 1; cp = c & 0x1F; min = 0x80; }
+        else if ((c & 0xF0) == 0xE0) { extra = 2; cp = c & 0x0F; min = 0x800; }
+        else if ((c & 0xF8) == 0xF0) { extra = 3; cp = c & 0x07; min = 0x10000; }
+        else return false;
+        if (i + extra >= n) {
+            return false;
+        }
+        for (size_t k = 1; k <= extra; k++) {
+            if ((p[i + k] & 0xC0) != 0x80) {
+                return false;
+            }
+            cp = (cp << 6) | (p[i + k] & 0x3F);
+        }
+        if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+            return false;
+        }
+        i += extra + 1;
+    }
+    return true;
+}
+
+static bool path_is_valid(const char *p)
+{
+    size_t n = strlen(p);
+    if (n < 1 || n > REL_MAX || !utf8_valid(p, n)) {
+        return false;
+    }
+    int components = 0;
+    const char *start = p;
+    for (const char *c = p;; c++) {
+        unsigned char ch = (unsigned char)*c;
+        if (ch == '/' || ch == 0) {
+            size_t cl = (size_t)(c - start);
+            // A leading dot also rules out "." and ".."; dot-files are hidden from listings anyway.
+            if (cl == 0 || start[0] == '.' || start[cl - 1] == '.' || start[cl - 1] == ' ') {
+                return false;
+            }
+            if (++components > MAX_COMPONENTS) {
+                return false;
+            }
+            if (ch == 0) {
+                return memchr(start, '.', cl) != NULL;
+            }
+            start = c + 1;
+            continue;
+        }
+        if (ch < 0x20 || ch == 0x7F || strchr("\\:*?\"<>|", ch)) {
+            return false;
+        }
+    }
+}
+
+static bool parse_query(httpd_req_t *req, char *rel, size_t rel_cap, bool *replace)
+{
+    size_t qlen = httpd_req_get_url_query_len(req);
+    if (qlen == 0 || qlen >= QUERY_BUF) {
+        return false;
+    }
+    char query[QUERY_BUF];
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK) {
+        return false;
+    }
+    char enc[QUERY_BUF];
+    if (httpd_query_key_value(query, "path", enc, sizeof(enc)) != ESP_OK) {
+        return false;
+    }
+    if (!url_decode(enc, rel, rel_cap) || !path_is_valid(rel)) {
+        return false;
+    }
+    if (replace) {
+        char val[8];
+        *replace = httpd_query_key_value(query, "replace", val, sizeof(val)) == ESP_OK && strcmp(val, "1") == 0;
+    }
+    return true;
+}
+
+static void drain_body(httpd_req_t *req, size_t already)
+{
+    char sink[512];
+    int stalls = 0;
+    size_t got = already;
+    while (got < req->content_len) {
+        size_t want = req->content_len - got;
+        int r = httpd_req_recv(req, sink, want < sizeof(sink) ? want : sizeof(sink));
+        if (r == HTTPD_SOCK_ERR_TIMEOUT && ++stalls <= MAX_STALLS) {
+            continue;
+        }
+        if (r <= 0) {
+            return;
+        }
+        stalls = 0;
+        got += (size_t)r;
+    }
+}
+
+static bool make_parents(char *full)
+{
+    for (char *c = full + strlen(STORAGE_MOUNT) + 1; *c; c++) {
+        if (*c != '/') {
+            continue;
+        }
+        *c = 0;
+        int rc = mkdir(full, 0775);
+        int err = errno;
+        struct stat st;
+        bool ok = rc == 0 || (err == EEXIST && stat(full, &st) == 0 && S_ISDIR(st.st_mode));
+        *c = '/';
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static int store_upload(httpd_req_t *req, const char *rel, bool replace, size_t len, upload_ctx_t *ctx)
+{
+    drop_stale_temp();
+
+    char full[PATH_BUF];
+    snprintf(full, sizeof(full), "%s/%s", STORAGE_MOUNT, rel);
+
+    struct stat st;
+    bool exists = stat(full, &st) == 0;
+    if (exists && (S_ISDIR(st.st_mode) || !replace)) {
+        return 409;
+    }
+
+    uint64_t total = 0, avail = 0;
+    if (storage_space(&total, &avail) != ESP_OK) {
+        return 500;
+    }
+    if (avail < (uint64_t)len + SPARE_BYTES) {
+        return 507;
+    }
+    if (!make_parents(full)) {
+        return 500;
+    }
+
+    uint8_t *buf = malloc(RECV_CHUNK);
+    if (!buf) {
+        return 500;
+    }
+    FILE *f = fopen(TEMP_FILE, "wb");
+    if (!f) {
+        free(buf);
+        return 500;
+    }
+
+    int code = 201;
+    int stalls = 0;
+    while (ctx->received < len) {
+        size_t want = len - ctx->received;
+        int r = httpd_req_recv(req, (char *)buf, want < RECV_CHUNK ? want : RECV_CHUNK);
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+            if (++stalls > MAX_STALLS) {
+                ctx->socket_dead = true;
+                code = 408;
+                break;
+            }
+            continue;
+        }
+        if (r <= 0) {
+            ctx->socket_dead = true;
+            code = 400;
+            break;
+        }
+        stalls = 0;
+        if (fwrite(buf, 1, (size_t)r, f) != (size_t)r) {
+            code = errno == ENOSPC ? 507 : 500;
+            break;
+        }
+        ctx->received += (size_t)r;
+    }
+    free(buf);
+
+    if (code == 201 && (fflush(f) != 0 || fsync(fileno(f)) != 0)) {
+        code = errno == ENOSPC ? 507 : 500;
+    }
+    if (fclose(f) != 0 && code == 201) {
+        code = 500;
+    }
+    if (code == 201 && ctx->received != len) {
+        code = 400;
+    }
+    // FAT rename can't overwrite, so the old copy is set aside rather than deleted until the
+    // new one is in place: a power cut at any step leaves at least one complete design.
+    bool set_aside = false;
+    if (code == 201 && exists) {
+        remove(OLD_FILE);
+        set_aside = rename(full, OLD_FILE) == 0;
+        if (!set_aside) {
+            code = 500;
+        }
+    }
+    if (code == 201 && rename(TEMP_FILE, full) != 0) {
+        code = 500;
+    }
+    if (set_aside) {
+        if (code == 201) {
+            remove(OLD_FILE);
+        } else {
+            rename(OLD_FILE, full);
+        }
+    }
+    if (code != 201) {
+        remove(TEMP_FILE);
+    }
+    return code;
+}
+
+static esp_err_t upload_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+
+    size_t len = req->content_len;
+    char rel[REL_MAX + 1];
+    bool replace = false;
+    if (!parse_query(req, rel, sizeof(rel), &replace)) {
+        if (len > 0 && len <= MAX_UPLOAD) {
+            drain_body(req, 0);
+            return send_error(req, "400 Bad Request", "invalid path");
+        }
+        return reject_and_close(req, "400 Bad Request", "invalid path");
+    }
+    if (len == 0) {
+        return reject_and_close(req, "411 Length Required", "content length required");
+    }
+    if (len > MAX_UPLOAD) {
+        return reject_and_close(req, "413 Payload Too Large", "file too large");
+    }
+
+    upload_ctx_t ctx = {0};
+    int code;
+    if (drive_take() == ESP_OK) {
+        code = store_upload(req, rel, replace, len, &ctx);
+        drive_give();
+    } else {
+        code = 503;
+    }
+
+    if (code == 201) {
+        status_led_flash_received();
+        char body[REL_MAX + 48];
+        snprintf(body, sizeof(body), "{\"path\":\"%s\",\"size\":%u}", rel, (unsigned)len);
+        ESP_LOGI(TAG, "stored %s (%u bytes)", rel, (unsigned)len);
+        return send_json(req, "201 Created", body);
+    }
+
+    ESP_LOGW(TAG, "upload of %s failed with %d", rel, code);
+    if (!ctx.socket_dead) {
+        drain_body(req, ctx.received);
+    }
+    send_error(req, status_line(code), code_message(code));
+    status_led_set(LED_ERROR);
+    return ctx.socket_dead ? ESP_FAIL : ESP_OK;
+}
+
+static esp_err_t delete_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    char rel[REL_MAX + 1];
+    if (!parse_query(req, rel, sizeof(rel), NULL)) {
+        return send_error(req, "400 Bad Request", "invalid path");
+    }
+
+    if (drive_take() != ESP_OK) {
+        return send_error(req, "503 Service Unavailable", "drive busy");
+    }
+    char full[PATH_BUF];
+    snprintf(full, sizeof(full), "%s/%s", STORAGE_MOUNT, rel);
+    struct stat st;
+    int result;
+    if (stat(full, &st) != 0 || !S_ISREG(st.st_mode)) {
+        result = 404;
+    } else if (unlink(full) != 0) {
+        result = 500;
+    } else {
+        result = 204;
+    }
+    drive_give();
+
+    if (result == 404) {
+        return send_error(req, "404 Not Found", "no such file");
+    }
+    if (result == 500) {
+        return send_error(req, "500 Internal Server Error", "storage error");
+    }
+    return send_no_content(req);
+}
+
+static bool list_reserve(listing_t *l, size_t extra)
+{
+    if (l->oom) {
+        return false;
+    }
+    if (l->len + extra + 1 <= l->cap) {
+        return true;
+    }
+    size_t cap = l->cap ? l->cap : 2048;
+    while (cap < l->len + extra + 1) {
+        cap *= 2;
+    }
+    if (cap > LIST_CAP_LIMIT) {
+        l->oom = true;
+        return false;
+    }
+    char *p = realloc(l->buf, cap);
+    if (!p) {
+        l->oom = true;
+        return false;
+    }
+    l->buf = p;
+    l->cap = cap;
+    return true;
+}
+
+static void list_append(listing_t *l, const char *s)
+{
+    size_t n = strlen(s);
+    if (list_reserve(l, n)) {
+        memcpy(l->buf + l->len, s, n + 1);
+        l->len += n;
+    }
+}
+
+static void list_append_escaped(listing_t *l, const char *s)
+{
+    if (!list_reserve(l, strlen(s) * 6)) {
+        return;
+    }
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c == '"' || c == '\\') {
+            l->buf[l->len++] = '\\';
+            l->buf[l->len++] = (char)c;
+        } else if (c < 0x20) {
+            l->len += (size_t)sprintf(l->buf + l->len, "\\u%04x", c);
+        } else {
+            l->buf[l->len++] = (char)c;
+        }
+    }
+    l->buf[l->len] = 0;
+}
+
+static void list_walk(listing_t *l, char *path, int depth)
+{
+    DIR *d = opendir(path);
+    if (!d) {
+        return;
+    }
+    size_t base = strlen(path);
+    struct dirent *e;
+    while (l->count < MAX_LIST && !l->oom && (e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') {
+            continue;
+        }
+        size_t n = strlen(e->d_name);
+        if (base + 1 + n >= PATH_BUF) {
+            continue;
+        }
+        path[base] = '/';
+        memcpy(path + base + 1, e->d_name, n + 1);
+        if (e->d_type == DT_DIR) {
+            if (depth < MAX_DEPTH && strcasecmp(e->d_name, "System Volume Information") != 0) {
+                list_walk(l, path, depth + 1);
+            }
+        } else {
+            struct stat st;
+            if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
+                char size[40];
+                snprintf(size, sizeof(size), "\",\"size\":%" PRIu32 "}", (uint32_t)st.st_size);
+                if (l->count > 0) {
+                    list_append(l, ",");
+                }
+                list_append(l, "{\"path\":\"");
+                list_append_escaped(l, path + strlen(STORAGE_MOUNT) + 1);
+                list_append(l, size);
+                l->count++;
+            }
+        }
+        path[base] = 0;
+    }
+    if (l->count >= MAX_LIST) {
+        l->truncated = true;
+    }
+    closedir(d);
+}
+
+static esp_err_t files_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    if (drive_take() != ESP_OK) {
+        return send_error(req, "503 Service Unavailable", "drive busy");
+    }
+
+    drop_stale_temp();
+    listing_t l = {0};
+    uint64_t total = 0, avail = 0;
+    bool ok = storage_space(&total, &avail) == ESP_OK;
+    if (ok) {
+        char head[96];
+        snprintf(head, sizeof(head), "{\"total\":%" PRIu64 ",\"free\":%" PRIu64 ",\"files\":[", total, avail);
+        list_append(&l, head);
+        char path[PATH_BUF];
+        snprintf(path, sizeof(path), "%s", STORAGE_MOUNT);
+        list_walk(&l, path, 0);
+        list_append(&l, l.truncated ? "],\"truncated\":true}" : "],\"truncated\":false}");
+    }
+    drive_give();
+
+    esp_err_t err;
+    if (!ok || l.oom) {
+        err = send_error(req, "500 Internal Server Error", "could not list files");
+    } else {
+        err = send_json(req, "200 OK", l.buf);
+    }
+    free(l.buf);
+    return err;
+}
+
+static esp_err_t rescan_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    if (drive_take() != ESP_OK) {
+        return send_error(req, "503 Service Unavailable", "drive busy");
+    }
+    drive_give();
+    return send_no_content(req);
+}
+
+static void forget_wifi_task(void *arg)
+{
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    wifi_prov_forget_and_restart();
+    vTaskDelete(NULL);
+}
+
+static esp_err_t forget_wifi_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    // Delayed so the reply gets out before the Wi-Fi interface goes away.
+    if (xTaskCreate(forget_wifi_task, "forget_wifi", 4096, NULL, 5, NULL) != pdPASS) {
+        return send_error(req, "500 Internal Server Error", "out of memory");
+    }
+    return send_json(req, "202 Accepted", "{\"ok\":true}");
+}
+
+static esp_err_t status_handler(httpd_req_t *req)
+{
+    net_state_t net = wifi_prov_state();
+    char ip[40] = "";
+    wifi_prov_ip(ip, sizeof(ip));
+    char body[320];
+    int n = snprintf(body, sizeof(body),
+                     "{\"board\":\"%s\",\"storage\":\"%s\",\"ip\":\"%s\",\"hostname\":\"%s\","
+                     "\"usbHost\":%s,\"busy\":%s,\"net\":\"%s\"",
+                     BOARD_NAME, storage_backend_name(), ip, CONFIG_EC_HOSTNAME,
+                     storage_usb_host_connected() ? "true" : "false",
+                     storage_is_local() ? "true" : "false",
+                     net == NET_SETUP_AP ? "setup" : net == NET_CONNECTING ? "connecting" : "online");
+    if (net == NET_SETUP_AP && n > 0 && (size_t)n < sizeof(body)) {
+        n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"code\":\"%s\"", s_code);
+    }
+    if (n > 0 && (size_t)n + 2 <= sizeof(body)) {
+        body[n] = '}';
+        body[n + 1] = 0;
+    }
+    return send_json(req, "200 OK", body);
+}
+
+static esp_err_t index_handler(httpd_req_t *req)
+{
+    if (wifi_prov_state() == NET_SETUP_AP) {
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", "/setup");
+        return httpd_resp_send(req, NULL, 0);
+    }
+    httpd_resp_set_type(req, "text/html");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+    // EMBED_TXTFILES appends a NUL terminator that is not part of the page.
+    return httpd_resp_send(req, index_html_start, index_html_end - index_html_start - 1);
+}
+
+static esp_err_t not_found_handler(httpd_req_t *req, httpd_err_code_t err)
+{
+    // Phones probe many vendor-specific URLs on a new network; redirecting all of them is what
+    // makes the setup page pop up on its own.
+    if (wifi_prov_state() == NET_SETUP_AP) {
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", "http://192.168.4.1/setup");
+        return httpd_resp_send(req, NULL, 0);
+    }
+    send_error(req, "404 Not Found", "not found");
+    return ESP_OK;
+}
+
+esp_err_t http_api_start(void)
+{
+    load_or_create_code();
+
+    httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+    cfg.server_port = 80;
+    cfg.uri_match_fn = httpd_uri_match_wildcard;
+    cfg.max_uri_handlers = 24;
+    cfg.lru_purge_enable = true;
+    cfg.stack_size = 8192;
+
+    httpd_handle_t server = NULL;
+    esp_err_t err = httpd_start(&server, &cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "httpd_start failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    const httpd_uri_t routes[] = {
+        {.uri = "/",                .method = HTTP_GET,    .handler = index_handler},
+        {.uri = "/api/status",      .method = HTTP_GET,    .handler = status_handler},
+        {.uri = "/api/files",       .method = HTTP_GET,    .handler = files_handler},
+        {.uri = "/files",           .method = HTTP_POST,   .handler = upload_handler},
+        {.uri = "/files",           .method = HTTP_DELETE, .handler = delete_handler},
+        {.uri = "/api/rescan",      .method = HTTP_POST,   .handler = rescan_handler},
+        {.uri = "/api/forget-wifi", .method = HTTP_POST,   .handler = forget_wifi_handler},
+    };
+    for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
+        err = httpd_register_uri_handler(server, &routes[i]);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "register %s failed: %s", routes[i].uri, esp_err_to_name(err));
+            httpd_stop(server);
+            return err;
+        }
+    }
+    httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, not_found_handler);
+
+    wifi_prov_register_handlers(server);
+    ESP_LOGI(TAG, "listening on port 80");
+    return ESP_OK;
+}
