@@ -144,7 +144,11 @@ Use `boards/t_dongle_s3.defaults` or `boards/generic_headless.defaults` for the 
 ## Setup
 
 1. Plug the stick in. The light blinks blue slowly.
-2. On your phone, join **Embroidery Connect Setup**. You can also scan a QR sticker printed with `WIFI:S:Embroidery Connect Setup;T:nopass;;`.
+2. On your phone, join **Embroidery Connect Setup**, or scan this code with the camera:
+
+   <img src="docs/setup-qr.svg" alt="QR code that joins the Embroidery Connect Setup Wi-Fi network" width="200">
+
+   It encodes `WIFI:S:Embroidery Connect Setup;T:nopass;;`. Print [docs/setup-qr.png](docs/setup-qr.png) as a sticker for the stick. If you changed `EC_SETUP_SSID`, make your own code with that name.
 3. The setup page opens by itself. If it doesn't, visit `http://192.168.4.1`. Choose your 2.4 GHz network.
 4. The stick restarts and joins your network. The light turns green (see [Status light](#status-light)).
 5. Note the 8-digit access code shown on the setup page and on the Saved page. Then open `http://embroidery-connect.local` and enter it. If you lose it, see [Access code and pairing](#access-code-and-pairing).
