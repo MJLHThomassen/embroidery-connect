@@ -24,6 +24,7 @@ Plug the board into the machine's USB port and it shows up as an ordinary flash 
 - [Build and flash](#build-and-flash)
 - [Setup](#setup)
 - [Access code and pairing](#access-code-and-pairing)
+- [Connect it to ZigZag Studio](#connect-it-to-zigzag-studio)
 - [Status light](#status-light)
 - [Reliability](#reliability)
 - [HTTP API](#http-api)
@@ -39,7 +40,7 @@ Plug the board into the machine's USB port and it shows up as an ordinary flash 
 - 🔄 **The machine always sees new files.** After a change the stick replugs itself so the machine rescans.
 - 📱 **Easy setup.** A captive-portal Wi-Fi network (**Embroidery Connect Setup**) walks you through joining your network.
 - 💡 **Status light.** One RGB LED shows what the stick is doing.
-- 🧵 **Works with ZigZag Studio's "local connection".** Support is in progress, being proposed upstream to the ZigZag project. Until then, export the file and upload it with the web page or `curl`.
+- 🧵 **Works with ZigZag Studio's "local connection".** Available on a ZigZag fork for now (see [Connect it to ZigZag Studio](#connect-it-to-zigzag-studio)). Without it, export the file and upload it with the web page or `curl`.
 
 ## How a send works
 
@@ -163,26 +164,62 @@ If you lost it, press **BOOT** once (a tap under 2 seconds) while the stick is o
 
 Holding 2 seconds starts a white blink; release before 5 seconds to cancel. Holding 5 seconds forgets Wi-Fi.
 
+## Connect it to ZigZag Studio
+
+ZigZag Studio's "local connection" sends designs straight to the stick over your network, with no account. It is on the [`local-stick` branch](https://github.com/deantonious/zigzag/tree/local-stick) of a ZigZag fork and not in a ZigZag release yet.
+
+1. Choose your machine, open **Send to Machine**, and click **Use a local connection**.
+
+   <img src="docs/zigzag/01-send-to-machine.png" width="420" alt="Send to Machine with the Use a local connection link">
+
+2. On the **Wi-Fi** step, click **Next** if the stick is already on your Wi-Fi. If not, do [Setup](#setup) first.
+
+   <img src="docs/zigzag/02-wifi.png" width="420" alt="The Wi-Fi step of Local connection">
+
+3. On the **Address** step, type the stick's IP address (find it in your router's list of devices) or `embroidery-connect.local`, then click **Next**.
+
+   <img src="docs/zigzag/03-address.png" width="420" alt="The Address step with 192.168.1.50 typed">
+
+4. On the **Pair device** step, tap **BOOT** once. The light pulses purple and Studio picks up the code by itself.
+
+   <img src="docs/zigzag/04-pair.png" width="420" alt="The Pair device step waiting for the button">
+
+   Or click **Enter the access code instead**, type the 8-digit code and click **Pair**.
+
+   <img src="docs/zigzag/05-pair-code.png" width="420" alt="Typing the access code instead">
+
+5. The stick now appears as **Local stick · Embroidery Connect** in Send to Machine, with "USB connected" when the machine is attached. Click **Send**. The light goes yellow, orange, then cyan, and flashes green three times when the design is on the machine.
+
+   <img src="docs/zigzag/06-send.png" width="420" alt="Send to Machine with the Local stick row ready">
+
+   <img src="docs/zigzag/07-sent.png" width="420" alt="The same row after the design was sent">
+
+6. To rename a stick, assign it to another machine, list or delete its files (**Files…**), or remove it (**Remove…**), open **Settings**, then **ZigZag Connect**, then **Local sticks**. Listing files briefly removes the drive from the machine.
+
+   <img src="docs/zigzag/08-settings.png" width="420" alt="Local sticks in Settings">
+
 ## Status light
 
 One RGB light, so each state has its own colour and pattern. When several apply, the first row that matches wins.
 
-| Light | Meaning |
-| --- | --- |
-| Solid red | Storage error: the drive could not be read and was left untouched (see [Reliability](#reliability)) |
-| White fast blink while BOOT is held (after 2 s), then solid red at 5 s | Forgetting Wi-Fi |
-| Solid orange | Writing: the drive is away from the machine |
-| Solid cyan | Handing the drive back to the machine (USB reconnect) |
-| Yellow fast blink | Receiving a file over Wi-Fi |
-| Three green flashes | File saved (checked by reading it back) |
-| Three red flashes | Send failed |
-| Purple pulse | Pairing window open; the access code is available |
-| Blue slow blink | Setup network is open |
-| Blue fast blink | Joining Wi-Fi |
-| Red slow blink | Wi-Fi failed (wrong password or network not found) |
-| Dim solid green | Online, machine attached |
-| Green slow pulse | Online, no machine attached |
-| Solid white (dim) | Booting |
+| Pattern | Light | Meaning |
+| --- | --- | --- |
+| <img src="docs/led/storage-error.svg" alt="solid red"> | Solid red | Storage error: the drive could not be read and was left untouched (see [Reliability](#reliability)) |
+| <img src="docs/led/forget-wifi.svg" alt="white fast blink, then solid red"> | White fast blink while BOOT is held (after 2 s), then solid red at 5 s | Forgetting Wi-Fi |
+| <img src="docs/led/writing.svg" alt="solid orange"> | Solid orange | Writing: the drive is away from the machine |
+| <img src="docs/led/handback.svg" alt="solid cyan"> | Solid cyan | Handing the drive back to the machine (USB reconnect) |
+| <img src="docs/led/receiving.svg" alt="yellow fast blink"> | Yellow fast blink (4 per second) | Receiving a file over Wi-Fi |
+| <img src="docs/led/saved.svg" alt="three green flashes"> | Three quick green flashes | File saved (checked by reading it back) |
+| <img src="docs/led/failed.svg" alt="three red flashes"> | Three quick red flashes | Send failed |
+| <img src="docs/led/pairing.svg" alt="purple pulse"> | Purple pulse (1.5 s) | Pairing window open; the access code is available |
+| <img src="docs/led/setup.svg" alt="blue slow blink"> | Blue slow blink (1 s on, 1 s off) | Setup network is open |
+| <img src="docs/led/connecting.svg" alt="blue fast blink"> | Blue fast blink | Joining Wi-Fi |
+| <img src="docs/led/wifi-failed.svg" alt="red slow blink"> | Red slow blink | Wi-Fi failed (wrong password or network not found) |
+| <img src="docs/led/online-machine.svg" alt="dim solid green"> | Dim solid green | Online, machine attached |
+| <img src="docs/led/online-no-machine.svg" alt="green slow pulse"> | Green slow pulse (3 s) | Online, no machine attached |
+| <img src="docs/led/boot.svg" alt="dim solid white"> | Dim solid white | Booting |
+
+Each strip shows about 4 seconds of the light, left to right; gaps are the light off.
 
 The flashes wait until writing and the USB reconnect are over, so they appear once the machine can see the file. A board without a light skips all of this.
 
