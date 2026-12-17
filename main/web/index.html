@@ -39,11 +39,18 @@
 
   <section id="login" class="hidden">
     <h2>Access code</h2>
-    <p class="muted">Enter the 8-digit code. While the stick is in Wi-Fi setup mode it is shown at the top of the setup page.</p>
+    <p><b>Press the button on the stick once.</b> The code fills in by itself.</p>
+    <p class="muted">Or enter the 8-digit code by hand.</p>
     <input id="codeInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8 digits">
     <button id="codeSave">Save</button>
     <div id="codeMsg" class="err"></div>
   </section>
+
+  <details id="codeBox" class="hidden">
+    <summary class="muted">Access code</summary>
+    <p>Use this code to connect ZigZag to the stick.</p>
+    <p id="codeShown" style="font:700 1.5rem ui-monospace,monospace;letter-spacing:.1em"></p>
+  </details>
 
   <section>
     <h2>Status</h2>
@@ -88,9 +95,40 @@
   var $ = function (id) { return document.getElementById(id); };
 
   function getCode() { return localStorage.getItem(KEY) || ""; }
+  var pollTimer = null;
+
+  function showStoredCode() {
+    var c = getCode();
+    $("codeShown").textContent = c.replace(/^(\d{4})(\d+)$/, "$1 $2");
+    $("codeBox").classList.toggle("hidden", !c);
+  }
+
+  function adoptCode(v) {
+    localStorage.setItem(KEY, v);
+    $("login").classList.add("hidden");
+    $("codeInput").value = "";
+    $("codeMsg").textContent = "";
+    stopPolling();
+    showStoredCode();
+    loadFiles();
+  }
+
+  function pollForCode() {
+    fetch("/api/status", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
+      if (pollTimer && s.code && /^\d{8}$/.test(s.code)) adoptCode(s.code);
+    }).catch(function () {});
+  }
+
+  function stopPolling() {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+
   function showLogin(msg) {
     $("login").classList.remove("hidden");
     $("codeMsg").textContent = msg || "";
+    $("codeBox").classList.add("hidden");
+    if (!pollTimer) pollTimer = setInterval(pollForCode, 2000);
   }
 
   function api(path, opts) {
@@ -233,10 +271,7 @@
   $("codeSave").onclick = function () {
     var v = $("codeInput").value.trim();
     if (!/^\d{8}$/.test(v)) { $("codeMsg").textContent = "The code is 8 digits."; return; }
-    localStorage.setItem(KEY, v);
-    $("login").classList.add("hidden");
-    $("codeInput").value = "";
-    loadFiles();
+    adoptCode(v);
   };
 
   $("rescan").onclick = function () {
@@ -255,7 +290,7 @@
   };
 
   loadStatus();
-  if (getCode()) loadFiles(); else showLogin();
+  if (getCode()) { showStoredCode(); loadFiles(); } else showLogin();
 })();
 </script>
 </body>

@@ -18,6 +18,8 @@
 #include "mdns.h"
 #include "nvs.h"
 
+#include "http_api.h"
+
 static const char *TAG = "wifi_prov";
 
 #define NVS_NS "wifi"
@@ -657,9 +659,17 @@ static esp_err_t save_handler(httpd_req_t *req)
                              "<body style=\"font-family:sans-serif;max-width:32rem;margin:2rem auto;padding:0 1rem\">"
                              "<h1>Saved</h1><p>Saved. The stick is restarting and joining <b>");
     httpd_resp_sendstr_chunk(req, esc);
+    const char *code = http_api_access_code();
+    char grouped[16];
+    snprintf(grouped, sizeof grouped, "%.4s %s", code, code + 4);
     httpd_resp_sendstr_chunk(req,
                              "</b>; reconnect your phone to your normal Wi-Fi and open "
-                             "<b>http://" CONFIG_EC_HOSTNAME ".local</b></p></body></html>");
+                             "<b>http://" CONFIG_EC_HOSTNAME ".local</b></p>"
+                             "<p style=\"font:700 2rem/1.2 ui-monospace,monospace;letter-spacing:.1em;margin:1.5rem 0 .5rem\">");
+    httpd_resp_sendstr_chunk(req, grouped);
+    httpd_resp_sendstr_chunk(req,
+                             "</p><p>Note this code. You'll need it to send designs. Lost it? "
+                             "Press the button on the stick once while it's on your Wi-Fi.</p></body></html>");
     esp_err_t sent = httpd_resp_sendstr_chunk(req, NULL);
 
     xTaskCreate(restart_task, "prov_restart", 2048, NULL, 5, NULL);

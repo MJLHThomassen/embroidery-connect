@@ -140,6 +140,12 @@ static void led_task(void *arg)
             case LED_ERROR:
                 r = LED_MAX;
                 break;
+            case LED_PAIRING: {
+                uint8_t lvl = pulse_level(tick / 2);
+                r = lvl;
+                b = lvl;
+                break;
+            }
             }
         }
 
@@ -202,10 +208,16 @@ void status_led_flash_received(void)
     atomic_fetch_add(&s_flash_requests, 1);
 }
 
+led_state_t status_led_get(void)
+{
+    return atomic_load(&s_state);
+}
+
 #else
 
 void status_led_init(void) {}
 void status_led_set(led_state_t state) { (void)state; }
 void status_led_flash_received(void) {}
+led_state_t status_led_get(void) { return LED_ONLINE; }
 
 #endif

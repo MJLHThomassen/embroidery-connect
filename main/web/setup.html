@@ -21,6 +21,9 @@
   .row button { flex: 1; padding: .8rem; font-size: 1rem; border-radius: .4rem; border: 1px solid #8886; background: transparent; color: inherit; cursor: pointer; }
   .row button.primary { background: #2a7de1; border-color: #2a7de1; color: #fff; }
   button:disabled { opacity: .5; }
+  #code { display: none; margin: 1rem 0; padding: .75rem; border: 1px solid #8886; border-radius: .5rem; text-align: center; }
+  #code .digits { font: 700 2rem/1.2 ui-monospace, monospace; letter-spacing: .1em; }
+  #code p { margin: .5rem 0 0; font-size: .9rem; }
   #status { margin-top: .75rem; min-height: 1.2rem; font-size: .9rem; opacity: .8; }
 </style>
 </head>
@@ -28,6 +31,11 @@
 <h1>Embroidery Connect setup</h1>
 <p class="hint">Pick the Wi-Fi network the stick should join.</p>
 <p id="info" style="white-space:pre-line;font-weight:600"></p>
+
+<div id="code">
+  <div class="digits" id="codeDigits"></div>
+  <p>Note this code. You'll need it to send designs. Lost it? Press the button on the stick once while it's on your Wi-Fi.</p>
+</div>
 
 <ul id="nets"></ul>
 
@@ -99,7 +107,10 @@
       var info = document.getElementById('info');
       var lines = [];
       if (s.wifiError) { lines.push('Last try to join Wi-Fi failed: ' + s.wifiError + '.'); }
-      if (s.code) { lines.push('Access code for the upload page: ' + s.code); }
+      if (s.code) {
+        document.getElementById('codeDigits').textContent = s.code.replace(/^(\d{4})(\d+)$/, '$1 $2');
+        document.getElementById('code').style.display = 'block';
+      }
       info.textContent = lines.join('\n');
     })
     .catch(function () {});

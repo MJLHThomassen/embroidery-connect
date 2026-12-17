@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <dirent.h>
 #include <inttypes.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,7 @@
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "nvs.h"
 #include "sdkconfig.h"
 
@@ -24,6 +26,8 @@
 #include "wifi_prov.h"
 
 #define CODE_LEN          8
+#define PAIRING_OPEN_US   (120LL * 1000000LL)
+#define PAIRING_LINGER_US (2LL * 1000000LL)
 #define REL_MAX           95
 #define MAX_COMPONENTS    4
 #define PATH_BUF          160
@@ -45,6 +49,7 @@ static const char *TAG = "http_api";
 
 static char s_code[CODE_LEN + 1];
 static bool s_temp_checked;
+static atomic_llong s_pairing_end_us;
 
 typedef struct {
     size_t received;
@@ -111,6 +116,25 @@ const char *http_api_access_code(void)
     return s_code;
 }
 
+void http_api_open_pairing(void)
+{
+    atomic_store(&s_pairing_end_us, esp_timer_get_time() + PAIRING_OPEN_US);
+}
+
+bool http_api_pairing_open(void)
+{
+    return esp_timer_get_time() < atomic_load(&s_pairing_end_us);
+}
+
+// The client has the code now, so stop showing it soon instead of waiting out the window.
+static void close_pairing_soon(void)
+{
+    long long limit = esp_timer_get_time() + PAIRING_LINGER_US;
+    long long end = atomic_load(&s_pairing_end_us);
+    while (end > limit && !atomic_compare_exchange_weak(&s_pairing_end_us, &end, limit)) {
+    }
+}
+
 static bool authorized(httpd_req_t *req)
 {
     size_t n = httpd_req_get_hdr_value_len(req, "X-Access-Code");
@@ -125,7 +149,11 @@ static bool authorized(httpd_req_t *req)
     for (int i = 0; i < CODE_LEN; i++) {
         diff |= (uint8_t)(given[i] ^ s_code[i]);
     }
-    return diff == 0;
+    if (diff != 0) {
+        return false;
+    }
+    close_pairing_soon();
+    return true;
 }
 
 static const char *status_line(int code)
@@ -185,6 +213,10 @@ static esp_err_t send_no_content(httpd_req_t *req)
 static void show_net_led(void)
 {
     net_state_t s = wifi_prov_state();
+    if (s == NET_ONLINE && http_api_pairing_open()) {
+        status_led_set(LED_PAIRING);
+        return;
+    }
     status_led_set(s == NET_SETUP_AP ? LED_SETUP : s == NET_CONNECTING ? LED_CONNECTING : LED_ONLINE);
 }
 
@@ -722,7 +754,8 @@ static esp_err_t status_handler(httpd_req_t *req)
     net_state_t net = wifi_prov_state();
     char ip[40] = "";
     wifi_prov_ip(ip, sizeof(ip));
-    char body[320];
+    bool pairing = http_api_pairing_open();
+    char body[360];
     int n = snprintf(body, sizeof(body),
                      "{\"board\":\"%s\",\"storage\":\"%s\",\"ip\":\"%s\",\"hostname\":\"%s\","
                      "\"usbHost\":%s,\"busy\":%s,\"net\":\"%s\"",
@@ -730,7 +763,10 @@ static esp_err_t status_handler(httpd_req_t *req)
                      storage_usb_host_connected() ? "true" : "false",
                      storage_is_local() ? "true" : "false",
                      net == NET_SETUP_AP ? "setup" : net == NET_CONNECTING ? "connecting" : "online");
-    if (net == NET_SETUP_AP && n > 0 && (size_t)n < sizeof(body)) {
+    if (n > 0 && (size_t)n < sizeof(body)) {
+        n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"pairing\":%s", pairing ? "true" : "false");
+    }
+    if ((net == NET_SETUP_AP || pairing) && n > 0 && (size_t)n < sizeof(body)) {
         n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"code\":\"%s\"", s_code);
     }
     const char *wifi_error = wifi_prov_last_error();

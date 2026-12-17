@@ -1,3 +1,5 @@
+#include <stdbool.h>
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
@@ -22,7 +24,12 @@ static void watch_boot_button(void *arg)
     int held_ms = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(100));
-        held_ms = gpio_get_level(BOARD_BOOT_GPIO) == 0 ? held_ms + 100 : 0;
+        bool down = gpio_get_level(BOARD_BOOT_GPIO) == 0;
+        if (!down && held_ms > 0 && held_ms < 2000) {
+            ESP_LOGI(TAG, "BOOT tapped: pairing window open");
+            http_api_open_pairing();
+        }
+        held_ms = down ? held_ms + 100 : 0;
         if (held_ms >= 5000) {
             ESP_LOGW(TAG, "BOOT held 5 s: forgetting Wi-Fi");
             wifi_prov_forget_and_restart();
@@ -32,12 +39,15 @@ static void watch_boot_button(void *arg)
 
 static void follow_network_state(void *arg)
 {
-    net_state_t shown = -1;
     for (;;) {
         net_state_t now = wifi_prov_state();
-        if (now != shown && !storage_is_local()) {
-            status_led_set(now == NET_SETUP_AP ? LED_SETUP : now == NET_CONNECTING ? LED_CONNECTING : LED_ONLINE);
-            shown = now;
+        led_state_t want = now == NET_SETUP_AP ? LED_SETUP : now == NET_CONNECTING ? LED_CONNECTING : LED_ONLINE;
+        if (want == LED_ONLINE && http_api_pairing_open()) {
+            want = LED_PAIRING;
+        }
+        led_state_t cur = status_led_get();
+        if (cur != want && cur != LED_ERROR && cur != LED_BUSY && !storage_is_local()) {
+            status_led_set(want);
         }
         vTaskDelay(pdMS_TO_TICKS(250));
     }

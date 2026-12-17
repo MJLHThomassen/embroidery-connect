@@ -33,9 +33,17 @@ The native USB port is used for the flash drive, so logs come out on UART0 (TX G
 2. On your phone, join **DIY-Stick-Setup**. You can also scan a QR sticker printed with `WIFI:S:DIY-Stick-Setup;T:nopass;;`.
 3. The setup page opens by itself. If it doesn't, visit `http://192.168.4.1`. Choose your 2.4 GHz network.
 4. The stick restarts and joins your network. The light turns green.
-5. Open `http://diy-stick.local` and enter the 8-digit access code. While the setup network is up, the code is shown on `http://192.168.4.1/api/status`. To see it again later, forget Wi-Fi.
+5. Note the 8-digit access code shown on the setup page and on the Saved page. Then open `http://diy-stick.local` and enter it. If you lose it, see [Access code](#access-code).
 
 Hold **BOOT** for 5 seconds to forget Wi-Fi and go back to setup.
+
+## Access code
+
+Sending files needs an 8-digit access code. It is shown on the setup page and on the Saved page, so note it then.
+
+If you lost it, press **BOOT** once (a tap under 2 seconds) while the stick is on your Wi-Fi. The light pulses purple for 120 seconds, and pressing again extends the window. Open `http://diy-stick.local` in that time and the code fills in by itself; the page also lists it under "Access code" so you can copy it into ZigZag. The window closes shortly after a client sends the correct code.
+
+A press of 2 to 5 seconds does nothing. Holding 5 seconds forgets Wi-Fi.
 
 ## Status light
 
@@ -44,9 +52,14 @@ Hold **BOOT** for 5 seconds to forget Wi-Fi and go back to setup.
 | Blue blink | Setup network is open |
 | Cyan pulse | Joining Wi-Fi |
 | Dim green | Online, drive available to the machine |
+| Slow purple pulse | Pairing window open; the access code is available |
 | Amber | Writing over Wi-Fi; the machine doesn't see the drive |
 | Three white flashes | A file arrived |
 | Red | Something failed |
+
+## Status API
+
+`GET /api/status` needs no code. It returns `board`, `storage`, `ip`, `hostname`, `usbHost`, `busy`, `net` and `pairing` (`true` while the pairing window is open). `code` is included only while `pairing` is `true` or the setup network is up. `wifiError` appears after a failed join.
 
 ## Sending a design
 
