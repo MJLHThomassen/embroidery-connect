@@ -41,6 +41,7 @@ Plug the board into the machine's USB port and it shows up as an ordinary flash 
 - 🔄 **The machine always sees new files.** After a change the stick replugs itself so the machine rescans.
 - 📱 **Easy setup.** A captive-portal Wi-Fi network (**Embroidery Connect Setup**) walks you through joining your network.
 - 💡 **Status light.** One RGB LED shows what the stick is doing.
+- 🖥️ **Manager page.** One HTML file to pair sticks, send designs and manage their files. See [Manager page](#manager-page).
 - 🧵 **Works with ZigZag Studio's "local connection".** Available on a ZigZag fork for now (see [Connect it to ZigZag Studio](#connect-it-to-zigzag-studio)). Without it, export the file and upload it with the web page or `curl`.
 
 ## How a send works
@@ -201,12 +202,21 @@ ZigZag Studio's "local connection" sends designs straight to the stick over your
 
 ## Manager page
 
-[`tools/manager.html`](tools/manager.html) is a single self-contained page for managing one or more sticks from your computer or phone, without ZigZag Studio. Download the file and double-click it. It needs no install and no internet.
+[`tools/manager.html`](tools/manager.html) is a small app in a single file for sending designs to one or more sticks and managing their files, without ZigZag Studio. Download it and double-click it: no install, no internet, no account. It needs firmware from this repo with CORS support (see below).
 
-- Add sticks by address, then pair by pressing the stick's button once (or type the access code).
-- Drop designs onto a stick. `.jef` files go to `EMB/Embf/`, others to the root, and an existing name gets a `-2`, `-3`... suffix.
-- List the files on a stick and delete the ones you select.
-- Check which sticks are online and whether a machine is connected.
+1. **Add a stick.** Click **Add stick**, type its address (`192.168.1.50` or `embroidery-connect.local`) and click **Check**. Then click **Pair with the stick's button** and tap **BOOT** once (the light pulses purple), or type the 8-digit access code.
+
+   <img src="docs/manager/01-pair.png" width="560" alt="Adding a stick: found, waiting for the button press">
+
+2. **Send designs.** Pick the stick under **Send to**, then drop files on the box or click it to choose. Each file shows its progress and where it went: `.jef` files go to `EMB/Embf/`, others to the root, and a name already on the stick gets `-2`, `-3`... The stick card shows whether it is online and whether a machine is attached.
+
+   <img src="docs/manager/02-send.png" width="560" alt="Three designs sent, one renamed to tulip-2.pes">
+
+3. **Manage files.** **Files…** lists what is on the stick with sizes and free space. Tick files and click **Delete selected**.
+
+   <img src="docs/manager/03-files.png" width="560" alt="The files on a stick, one selected for deletion">
+
+Sticks and their access codes are saved in your browser's local storage on that computer. **Remove** forgets a stick.
 
 The stick answers cross-origin requests (CORS) so a page opened from disk can reach it. That has one consequence: while the 2-minute pairing window is open, any web page you have open can read the access code from `/api/status`. The window only opens after a physical press of the BOOT button and closes after 2 minutes or the first use of the code.
 
