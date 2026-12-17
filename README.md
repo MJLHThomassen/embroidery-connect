@@ -8,6 +8,8 @@
 ![ESP-IDF 5.4](https://img.shields.io/badge/ESP--IDF-5.4-blue)
 ![ESP32-S3](https://img.shields.io/badge/chip-ESP32--S3-orange)
 
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20the%20project-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/deantonious)
+
 </div>
 
 Plug the board into the machine's USB port and it shows up as an ordinary flash drive. Send designs to it over Wi-Fi from a phone or computer, and the machine finds them in its USB menu.
@@ -31,6 +33,7 @@ Plug the board into the machine's USB port and it shows up as an ordinary flash 
 - [HTTP API](#http-api)
 - [Sending a design](#sending-a-design)
 - [Troubleshooting](#troubleshooting)
+- [Support](#-support)
 - [License](#license)
 
 ## What it does
@@ -301,6 +304,12 @@ While a file is listed, written or deleted, the drive is briefly taken away from
 - **Won't join Wi-Fi.** Only 2.4 GHz networks work. A red slow blink means the password was wrong or the network wasn't found.
 - **Stick seemed to disconnect.** Check `reset` and `uptime` in `/api/status`: `brownout` points at a weak USB port, `panic` or `watchdog` at a firmware problem.
 - **Lost the access code.** Tap **BOOT** and open `http://embroidery-connect.local` within 120 seconds.
+
+## ☕ Support
+
+This firmware is free and always will be. If it saved you a trip to the machine with a USB stick, you can support its development on Ko-fi. Thank you!
+
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20the%20project-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/deantonious)
 
 ## License
 
