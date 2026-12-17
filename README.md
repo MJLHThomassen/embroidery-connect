@@ -128,6 +128,7 @@ Legend: ✅ tested on hardware, 🧪 builds but nobody has run it on the board, 
 
 | Machine | Result | Notes |
 | --- | --- | --- |
+| Brother Innov-is 750E | ✅ Works | Waveshare ESP32-S3-Zero. Drive detection, sends from ZigZag Studio and the manager page, rescan after the stick reconnects, deletes. |
 | (add yours) | | |
 
 Got it working, or not, on your machine? Please open an issue with the machine model, the board and what you saw. Every report helps the compatibility list.
@@ -255,7 +256,7 @@ The flashes wait until writing and the USB reconnect are over, so they appear on
 - **Receive first, then write.** The whole upload is held in memory (PSRAM on the S3-Zero) and only when it has arrived completely is the drive taken from the machine. A dropped connection never touches the drive. If a file is too big for memory (a T-Dongle without PSRAM and a large file), it is streamed to the drive instead.
 - **Read-back check.** The saved file is read back and compared before `201` is returned. A mismatch restores the previous copy and returns `500`.
 - **One USB reconnect per burst.** After a change the drive stays with the stick for about 0.8 s; more changes in that time (several uploads or deletes in a row) reuse it. Then the stick unplugs and replugs itself once, so the machine rescans.
-- **No automatic format after first setup.** A blank stick formats itself once. After that, a volume that fails to mount is left alone: Wi-Fi and the web page keep running, the light is solid red, uploads return `503`, and `storageOk` is `false`. The web page then shows a **Format drive** button, which calls `POST /api/format`.
+- **No automatic format after first setup.** A blank stick formats itself once. After that, a volume that fails to mount is left alone: Wi-Fi and the web page keep running, the light is solid red, uploads return `503`, and `storageOk` is `false`. The web page then shows a **Format drive** button (also when the drive is FAT12), which calls `POST /api/format`.
 - **Power.** Wi-Fi transmit power is capped at 15 dBm (`EC_WIFI_MAX_TX_QDBM`) to ease the load on weak USB ports. `uptime` and `reset` in `/api/status` tell you whether a "disconnect" was really a restart (`brownout`, `panic`, `watchdog`).
 
 ## HTTP API
@@ -274,7 +275,7 @@ Responses carry CORS headers (`Access-Control-Allow-Origin` echoes the request's
 | `POST /api/format?confirm=yes` | yes | Erase and re-create the internal drive (not for a TF card) | 200, 400, 401 |
 | `POST /api/forget-wifi` | yes | Forget Wi-Fi and restart into setup | 202, 401 |
 
-`GET /api/status` returns `board`, `storage`, `storageOk`, `ip`, `name`, `hostname`, `usbHost`, `busy` (the drive is away from the machine, including the short wait and reconnect after a change), `uptime` (seconds), `reset` (why the stick last started: `power-on`, `brownout`, `panic`, `watchdog`, `software` or `other`), `net` (`setup`, `connecting` or `online`) and `pairing` (`true` while the pairing window is open). `code` is included only while `pairing` is `true` or the setup network is up. `wifiError` appears after a failed join.
+`GET /api/status` returns `board`, `storage`, `storageOk`, `fs` (`FAT12`, `FAT16`, `FAT32`, `exFAT` or `unknown`), `formatRecommended` (`true` when the internal drive is FAT12), `ip`, `name`, `hostname`, `usbHost`, `busy` (the drive is away from the machine, including the short wait and reconnect after a change), `uptime` (seconds), `reset` (why the stick last started: `power-on`, `brownout`, `panic`, `watchdog`, `software` or `other`), `net` (`setup`, `connecting` or `online`) and `pairing` (`true` while the pairing window is open). `code` is included only while `pairing` is `true` or the setup network is up. `wifiError` appears after a failed join.
 
 ## Sending a design
 
@@ -303,6 +304,7 @@ While a file is listed, written or deleted, the drive is briefly taken away from
 - **Machine rejects the stick, but logs are needed.** The `boards/usb_log.defaults` debug build adds a USB serial (CDC) port next to the drive. Some machines reject such composite devices, so use the normal build on the machine.
 - **Won't join Wi-Fi.** Only 2.4 GHz networks work. A red slow blink means the password was wrong or the network wasn't found.
 - **Stick seemed to disconnect.** Check `reset` and `uptime` in `/api/status`: `brownout` points at a weak USB port, `panic` or `watchdog` at a firmware problem.
+- **Machine shows an empty file list, but the files are there on a PC.** The drive is probably FAT12, which some machines can't read. Sticks set up by early firmware could have been formatted that way. Check `fs` in `/api/status` (the stick's page also shows a warning), copy your designs off, use **Format drive** on the stick's page (FAT16, 512-byte clusters), then copy them back.
 - **Lost the access code.** Tap **BOOT** and open `http://embroidery-connect.local` within 120 seconds.
 
 ## ☕ Support

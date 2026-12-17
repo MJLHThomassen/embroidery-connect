@@ -30,6 +30,7 @@
   li .size { color:var(--muted); font-size:.85rem; white-space:nowrap; }
   .ok { color:var(--ok); }
   .err { color:var(--bad); }
+  .warn { color:#b45309; }
   .hidden { display:none; }
 </style>
 </head>
@@ -57,6 +58,7 @@
     <dl>
       <dt>Machine (USB)</dt><dd id="stUsb">...</dd>
       <dt>Storage</dt><dd id="stStorage">...</dd>
+      <dt>File system</dt><dd id="stFs">...</dd>
       <dt>Address</dt><dd id="stIp">...</dd>
       <dt>Free space</dt><dd id="stFree">...</dd>
       <dt>Uptime</dt><dd id="stUptime">...</dd>
@@ -88,6 +90,7 @@
       <button id="forget" class="danger">Forget Wi-Fi</button>
       <button id="format" class="danger hidden">Format drive</button>
     </div>
+    <div id="fmtWarn" class="warn hidden">This drive is formatted as FAT12, which some embroidery machines can't read (they show an empty list). Copy your designs off, then format it.</div>
     <div id="devMsg" class="muted"></div>
   </section>
 </main>
@@ -165,7 +168,9 @@
       $("stStorage").textContent = s.storageOk === false ? s.storage + " (ERROR)" : s.storage + (s.busy ? " (in use)" : "");
       $("stUptime").textContent = s.uptime < 120 ? s.uptime + " s" : Math.floor(s.uptime / 60) + " min";
       $("stReset").textContent = s.reset;
-      $("format").classList.toggle("hidden", s.storageOk !== false);
+      $("stFs").textContent = s.fs || "-";
+      $("fmtWarn").classList.toggle("hidden", !s.formatRecommended);
+      $("format").classList.toggle("hidden", s.storageOk !== false && !s.formatRecommended);
       $("stIp").textContent = (s.ip || "-") + " / " + s.hostname + ".local";
     }).catch(function () {
       $("stUsb").textContent = "Unreachable";

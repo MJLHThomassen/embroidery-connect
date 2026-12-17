@@ -934,7 +934,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     char ip[40] = "";
     wifi_prov_ip(ip, sizeof(ip));
     bool pairing = http_api_pairing_open();
-    char body[640];
+    char body[768];
     int n = snprintf(body, sizeof(body),
                      "{\"board\":\"%s\",\"storage\":\"%s\",\"ip\":\"%s\",\"name\":\"%s\",\"hostname\":\"%s\","
                      "\"usbHost\":%s,\"busy\":%s,\"storageOk\":%s,\"uptime\":%lld,\"reset\":\"%s\",\"net\":\"%s\"",
@@ -945,7 +945,8 @@ static esp_err_t status_handler(httpd_req_t *req)
                      (long long)(esp_timer_get_time() / 1000000), reset_reason_name(),
                      net == NET_SETUP_AP ? "setup" : net == NET_CONNECTING ? "connecting" : "online");
     if (n > 0 && (size_t)n < sizeof(body)) {
-        n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"pairing\":%s", pairing ? "true" : "false");
+        n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"pairing\":%s,\"fs\":\"%s\",\"formatRecommended\":%s",
+                       pairing ? "true" : "false", storage_fat_type(), storage_format_recommended() ? "true" : "false");
     }
     if ((net == NET_SETUP_AP || pairing) && n > 0 && (size_t)n < sizeof(body)) {
         n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"code\":\"%s\"", s_code);

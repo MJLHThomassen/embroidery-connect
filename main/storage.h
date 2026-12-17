@@ -12,6 +12,10 @@
 esp_err_t storage_init(void);
 const char *storage_backend_name(void);
 bool storage_ok(void);
+// FAT type found by the last successful volume check. A FAT12 internal drive is flagged because some
+// machines show an empty list for it.
+const char *storage_fat_type(void);
+bool storage_format_recommended(void);
 
 // Takes the drive away from the USB host and mounts it at STORAGE_MOUNT, or reuses the mount left
 // over from a recent change. Blocks while another task holds it. Every successful call must be

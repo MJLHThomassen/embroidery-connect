@@ -178,6 +178,7 @@ function renderSticks() {
       h("div", { class: "meta muted" }, h("span", {}, s.host), r.status?.board ? h("span", {}, r.status.board) : null, codeEl, reveal),
       r.total ? h("div", {}, h("div", { class: "bar" }, h("i", { style: "width:" + used + "%" })), h("span", { class: "muted" }, fmt(r.free) + " free of " + fmt(r.total))) : null,
       r.error ? h("div", { class: "err" }, r.error) : null,
+      r.status?.formatRecommended ? h("div", { class: "warn" }, "Drive is FAT12 \u2014 some machines show an empty list. Back up, then format it from the stick\u2019s own page.") : null,
       h("div", { class: "acts" },
         h("button", { disabled: r.busy, onclick: () => refresh(s) }, r.busy ? "Refreshing\u2026" : "Refresh"),
         h("button", { onclick: () => openFiles(s) }, "Files\u2026"),

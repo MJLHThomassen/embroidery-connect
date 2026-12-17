@@ -44,6 +44,7 @@ static volatile bool s_ok;
 static bool s_pending;
 static bool s_usb_started;
 static bool s_is_sd;
+static BYTE s_fs_type;
 static wl_handle_t s_wl = WL_INVALID_HANDLE;
 #if BOARD_HAS_SDMMC
 static sdmmc_card_t s_card;
@@ -107,6 +108,9 @@ static FRESULT probe_once(void)
     }
     char drv[3] = {(char)('0' + pdrv), ':', 0};
     FRESULT r = f_mount(fs, drv, 1);
+    if (r == FR_OK) {
+        s_fs_type = fs->fs_type;
+    }
     f_mount(NULL, drv, 0);
     release_diskio(pdrv);
     free(fs);
@@ -448,6 +452,22 @@ esp_err_t storage_format(void)
     status_led_set_activity(LED_ACT_NONE);
     xSemaphoreGive(s_lock);
     return err;
+}
+
+const char *storage_fat_type(void)
+{
+    switch (s_fs_type) {
+    case FS_FAT12: return "FAT12";
+    case FS_FAT16: return "FAT16";
+    case FS_FAT32: return "FAT32";
+    case FS_EXFAT: return "exFAT";
+    default: return "unknown";
+    }
+}
+
+bool storage_format_recommended(void)
+{
+    return !s_is_sd && s_fs_type == FS_FAT12;
 }
 
 bool storage_usb_host_connected(void)
