@@ -189,7 +189,7 @@ ZigZag Studio's "local connection" sends designs straight to the stick over your
 
    <img src="docs/zigzag/05-pair-code.png" width="420" alt="Typing the access code instead">
 
-5. The stick now appears as **Local stick · Embroidery Connect** in Send to Machine, with "USB connected" when the machine is attached. Click **Send**. The light goes yellow, orange, then cyan, and flashes green three times when the design is on the machine.
+5. The stick now appears as **Local stick · Embroidery Connect** in Send to Machine. A green dot on its icon means the machine is attached (amber: no USB host, grey: offline; hover for the words). Click **Send**. The light goes yellow, orange, then cyan, and flashes green three times when the design is on the machine.
 
    <img src="docs/zigzag/06-send.png" width="420" alt="Send to Machine with the Local stick row ready">
 
