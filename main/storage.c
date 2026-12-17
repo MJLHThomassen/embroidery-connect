@@ -11,6 +11,10 @@
 #include "tinyusb.h"
 #include "tusb.h"
 #include "tusb_msc_storage.h"
+#if CONFIG_TINYUSB_CDC_ENABLED
+#include "tusb_cdc_acm.h"
+#include "tusb_console.h"
+#endif
 #if BOARD_HAS_SDMMC
 #include "driver/sdmmc_host.h"
 #include "sdmmc_cmd.h"
@@ -146,6 +150,17 @@ esp_err_t storage_init(void)
         ESP_LOGE(TAG, "tinyusb_driver_install: %s", esp_err_to_name(err));
         return err;
     }
+#if CONFIG_TINYUSB_CDC_ENABLED
+    // Debug builds only: boards like the S3-Zero have no other way to show logs once the
+    // native USB port becomes the drive. Some machines reject composite devices.
+    const tinyusb_config_cdcacm_t acm = {
+        .usb_dev = TINYUSB_USBDEV_0,
+        .cdc_port = TINYUSB_CDC_ACM_0,
+    };
+    if (tusb_cdc_acm_init(&acm) == ESP_OK) {
+        esp_tusb_init_console(TINYUSB_CDC_ACM_0);
+    }
+#endif
     return ESP_OK;
 }
 

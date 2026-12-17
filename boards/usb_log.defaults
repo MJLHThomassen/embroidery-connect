@@ -1,0 +1,3 @@
+# Debug only: adds a USB serial port beside the drive and sends the log there.
+CONFIG_TINYUSB_CDC_ENABLED=y
+CONFIG_TINYUSB_CDC_COUNT=1

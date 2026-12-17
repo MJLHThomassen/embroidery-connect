@@ -733,6 +733,10 @@ static esp_err_t status_handler(httpd_req_t *req)
     if (net == NET_SETUP_AP && n > 0 && (size_t)n < sizeof(body)) {
         n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"code\":\"%s\"", s_code);
     }
+    const char *wifi_error = wifi_prov_last_error();
+    if (wifi_error && n > 0 && (size_t)n < sizeof(body)) {
+        n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"wifiError\":\"%s\"", wifi_error);
+    }
     if (n > 0 && (size_t)n + 2 <= sizeof(body)) {
         body[n] = '}';
         body[n + 1] = 0;

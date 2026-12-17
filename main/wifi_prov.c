@@ -25,6 +25,7 @@ static const char *TAG = "wifi_prov";
 #define PASS_MAX 64
 #define SCAN_MAX 20
 #define STA_TIMEOUT_S 20
+#define AP_RETRY_S 60
 #define AP_IP "192.168.4.1"
 
 extern const char setup_html_start[] asm("_binary_setup_html_start");
@@ -33,6 +34,8 @@ extern const char setup_html_end[] asm("_binary_setup_html_end");
 static volatile net_state_t s_state = NET_CONNECTING;
 static volatile bool s_ap_up;
 static bool s_have_creds;
+static volatile bool s_scanning;
+static volatile uint8_t s_last_reason;
 static bool s_mdns_ready;
 static SemaphoreHandle_t s_lock;
 static esp_netif_t *s_sta_netif;
@@ -209,14 +212,25 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
             esp_wifi_connect();
         }
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        const wifi_event_sta_disconnected_t *ev = data;
+        ESP_LOGW(TAG, "disconnected from \"%.*s\", reason %d, rssi %d", ev->ssid_len, (const char *)ev->ssid,
+                 ev->reason, ev->rssi);
+        // The driver reports a generic follow-up failure after the real cause; keep the cause.
+        if (ev->reason != WIFI_REASON_CONNECTION_FAIL && ev->reason != WIFI_REASON_ASSOC_LEAVE) {
+            s_last_reason = ev->reason;
+        }
         if (s_state == NET_ONLINE) {
             s_state = s_ap_up ? NET_SETUP_AP : NET_CONNECTING;
         }
-        if (s_have_creds) {
+        // Each attempt scans every channel, which takes the radio away from the setup AP; while it
+        // is up, fallback_task retries at a slow pace instead.
+        if (s_have_creds && !s_scanning && !s_ap_up) {
             esp_wifi_connect();
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-        ESP_LOGI(TAG, "online");
+        const ip_event_got_ip_t *ev = data;
+        ESP_LOGI(TAG, "online at " IPSTR, IP2STR(&ev->ip_info.ip));
+        s_last_reason = 0;
         go_online();
     }
 }
@@ -224,8 +238,19 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
 static void fallback_task(void *arg)
 {
     int offline_s = 0;
+    int ap_s = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
+        if (s_ap_up && s_have_creds && s_state != NET_ONLINE) {
+            wifi_sta_list_t clients;
+            bool phone_on_setup = esp_wifi_ap_get_sta_list(&clients) == ESP_OK && clients.num > 0;
+            if (phone_on_setup) {
+                ap_s = 0;
+            } else if (++ap_s >= AP_RETRY_S) {
+                ap_s = 0;
+                esp_wifi_connect();
+            }
+        }
         if (s_state == NET_CONNECTING && !s_ap_up) {
             if (++offline_s >= STA_TIMEOUT_S) {
                 ESP_LOGW(TAG, "not connected after %d s, opening setup AP", STA_TIMEOUT_S);
@@ -322,6 +347,27 @@ void wifi_prov_ip(char *buf, size_t len)
     }
 }
 
+const char *wifi_prov_last_error(void)
+{
+    switch (s_last_reason) {
+    case 0:
+        return NULL;
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_MIC_FAILURE:
+        return "wrong password";
+    case WIFI_REASON_NO_AP_FOUND:
+        return "network not found (it must be 2.4 GHz)";
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
+    case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
+        return "the network's security mode isn't supported (try WPA2 or WPA2/WPA3)";
+    case WIFI_REASON_AUTH_FAIL:
+        return "the access point refused the stick";
+    default:
+        return "couldn't join";
+    }
+}
+
 void wifi_prov_forget_and_restart(void)
 {
     nvs_handle_t h;
@@ -387,9 +433,21 @@ static esp_err_t scan_handler(httpd_req_t *req)
     if (s_state != NET_SETUP_AP) {
         return send_404(req);
     }
-
-    wifi_scan_config_t scan = {0};
-    esp_err_t err = esp_wifi_scan_start(&scan, true);
+    // The driver refuses to scan while the station is mid-connect, and a slow retry of the saved
+    // network may be under way; stop it for the length of the scan.
+    s_scanning = true;
+    if (s_have_creds) {
+        esp_wifi_disconnect();
+    }
+    wifi_scan_config_t scan = {.show_hidden = false};
+    esp_err_t err = ESP_FAIL;
+    for (int attempt = 0; attempt < 3 && err != ESP_OK; attempt++) {
+        if (attempt) {
+            vTaskDelay(pdMS_TO_TICKS(300));
+        }
+        err = esp_wifi_scan_start(&scan, true);
+    }
+    s_scanning = false;
     uint16_t num = 0;
     wifi_ap_record_t *recs = NULL;
     if (err == ESP_OK) {
@@ -401,8 +459,12 @@ static esp_err_t scan_handler(httpd_req_t *req)
         if (recs == NULL || esp_wifi_scan_get_ap_records(&num, recs) != ESP_OK) {
             num = 0;
         }
+        ESP_LOGI(TAG, "scan found %u networks", num);
     } else {
         ESP_LOGW(TAG, "scan failed: %s", esp_err_to_name(err));
+    }
+    if (s_have_creds && !s_ap_up) {
+        esp_wifi_connect();
     }
 
     httpd_resp_set_type(req, "application/json");
