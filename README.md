@@ -1,22 +1,134 @@
+<div align="center">
+
 # Embroidery Connect
 
-Firmware for a homemade Wi-Fi "USB stick" for embroidery machines. An ESP32-S3 board plugs into the machine's USB port and shows up as an ordinary flash drive. You upload designs to it over Wi-Fi from a phone or computer, and the machine finds them in its USB menu.
+**A Wi-Fi USB stick for embroidery machines, on a cheap ESP32-S3 board.**
 
-It is an independent personal project. It doesn't talk to zigzag.diy or ZigZag Connect's cloud, and it contains no code from them. To send a design from ZigZag Studio, export the file first, then upload it here.
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+![ESP-IDF 5.4](https://img.shields.io/badge/ESP--IDF-5.4-blue)
+![ESP32-S3](https://img.shields.io/badge/chip-ESP32--S3-orange)
 
-## Boards
+</div>
 
-| Board | Storage | Status light | Build defaults |
-| --- | --- | --- | --- |
-| Waveshare ESP32-S3-Zero | about 2.4 MB of internal flash, FAT16 | WS2812 on GPIO21 | `boards/s3_zero.defaults` |
-| LilyGO T-Dongle-S3 | TF card (FAT16/32), falling back to about 12 MB of internal flash | APA102 on GPIO40/39 | `boards/t_dongle_s3.defaults` |
-| Any ESP32-S3 dongle without a screen (4 MB flash) | about 2.4 MB of internal flash | optional WS2812 (`EC_GENERIC_LED_GPIO`) | `boards/generic_headless.defaults` |
+Plug the board into the machine's USB port and it shows up as an ordinary flash drive. Send designs to it over Wi-Fi from a phone or computer, and the machine finds them in its USB menu.
+
+> Independent personal project. It is not affiliated with ZigZag or zigzag.diy, doesn't use their cloud and contains no code from them.
+
+## Contents
+
+- [What it does](#what-it-does)
+- [How a send works](#how-a-send-works)
+- [Hardware](#hardware)
+- [Roadmap](#roadmap)
+- [Tested machines](#tested-machines)
+- [Build and flash](#build-and-flash)
+- [Setup](#setup)
+- [Access code and pairing](#access-code-and-pairing)
+- [Status light](#status-light)
+- [Reliability](#reliability)
+- [HTTP API](#http-api)
+- [Sending a design](#sending-a-design)
+- [Troubleshooting](#troubleshooting)
+- [License](#license)
+
+## What it does
+
+- 💾 **Looks like a normal USB drive.** No special support is needed on the machine.
+- 📶 **Sends over Wi-Fi.** A small HTTP API protected by an access code, reachable at `embroidery-connect.local`.
+- 🛡️ **Safe writes.** Each file is received completely into RAM, written, read back and verified before the machine gets the drive back.
+- 🔄 **The machine always sees new files.** After a change the stick replugs itself so the machine rescans.
+- 📱 **Easy setup.** A captive-portal Wi-Fi network (**Embroidery Connect Setup**) walks you through joining your network.
+- 💡 **Status light.** One RGB LED shows what the stick is doing.
+- 🧵 **Works with ZigZag Studio's "local connection".** Support is in progress, being proposed upstream to the ZigZag project. Until then, export the file and upload it with the web page or `curl`.
+
+## How a send works
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Stick as Stick (ESP32-S3)
+    participant Drive
+    participant Machine
+    App->>Stick: POST /files (access code)
+    Stick->>Stick: Receive the whole file into RAM
+    Stick->>Machine: Take the drive away
+    Stick->>Drive: Write temp file, rename
+    Stick->>Drive: Read back and verify
+    Stick-->>App: 201 Created
+    Note over Stick: Idle about 0.8 s (more changes reuse the same hand-off)
+    Stick->>Machine: USB reconnect
+    Machine->>Drive: Rescan, new file appears
+```
+
+If the upload drops half way, the drive was never touched.
+
+## Hardware
 
 The board must use the ESP32-S3's native USB pins (GPIO19/20) for its USB plug. The S3-Zero has USB-C, so it needs a C-to-A adapter to plug into a machine.
 
+| Board | Display | Status | Notes |
+| --- | --- | --- | --- |
+| [Waveshare ESP32-S3-Zero](https://docs.waveshare.com/ESP32-S3-Zero) | none | ✅ Tested | 4 MB flash, 2 MB PSRAM, WS2812 RGB LED on GPIO21, BOOT button. About 2.4 MB internal FAT16 drive. Tested end-to-end with a real embroidery machine: drive detection, sends, re-scan after reconnect, deletes. Build defaults: `boards/s3_zero.defaults`. |
+| LilyGO T-Dongle-S3 | 0.96" ST7735 LCD (non-touch), not used yet | 🧪 Builds, untested | APA102 LED on GPIO40/39, TF card slot (falls back to about 12 MB internal flash). The SD pins in `main/board.h` are **unverified**. Build defaults: `boards/t_dongle_s3.defaults`. |
+| Generic headless ESP32-S3 | none | 🧪 Builds, untested | 4 MB flash, about 2.4 MB internal drive, optional WS2812 on a GPIO you pick (`EC_GENERIC_LED_GPIO`). Build defaults: `boards/generic_headless.defaults`. |
+| Waveshare ESP32-S3-LCD-1.47 | 1.47" ST7789, non-touch | 🗺️ Planned | TF slot, RGB LED |
+| Waveshare ESP32-S3-GEEK | 1.14" LCD, non-touch | 🗺️ Planned | USB-A plug, TF slot |
+| M5Stack AtomS3 | 0.85" LCD, non-touch | 🗺️ Planned | Button |
+| M5Stack AtomS3U | none | 🗺️ Planned | USB-A plug, RGB LED |
+| ESP32-S3-DevKitC-1 | none | 🗺️ Planned | Headless |
+| ESP32-S2 boards (e.g. LOLIN S2 Mini) | none | 🗺️ Planned, stretch | Native USB, but most have no PSRAM, so large files would need a streaming path |
+
+Legend: ✅ tested on hardware, 🧪 builds but nobody has run it on the board, 🗺️ planned. Tried one of the untested boards? Please open an issue.
+
+## Roadmap
+
+**Hardware testing**
+
+- [x] Waveshare ESP32-S3-Zero
+- [ ] LilyGO T-Dongle-S3 (including verifying the SD pins)
+- [ ] Generic headless ESP32-S3
+- [ ] Boards with non-touch displays: Waveshare ESP32-S3-LCD-1.47, Waveshare ESP32-S3-GEEK, M5Stack AtomS3
+- [ ] Headless: M5Stack AtomS3U, ESP32-S3-DevKitC-1
+- [ ] ESP32-S2 boards (stretch)
+
+**Displays (non-touch)**
+
+- [ ] Show status, IP address, hostname and the pairing code on screen
+- [ ] Show a QR code for the setup Wi-Fi
+- [ ] Show send progress
+- [ ] A display abstraction, so each board only declares its panel
+- [ ] Use the T-Dongle-S3's LCD
+
+**Firmware**
+
+- [x] Wi-Fi setup portal
+- [x] Access code and button-triggered pairing window
+- [x] Receive first, then write with read-back verification
+- [x] One USB reconnect per burst of changes
+- [x] No automatic format after first setup
+- [x] Status light
+- [ ] SNTP, so file dates aren't 1980 (there is no clock today)
+- [ ] OTA updates over Wi-Fi
+- [ ] Verify the T-Dongle-S3 SD pins
+- [ ] Batches and larger-than-RAM uploads without holding the drive for the whole transfer
+- [ ] A machine compatibility list
+
+**App integration**
+
+- [ ] ZigZag Studio "local connection" (in progress)
+- [ ] mDNS discovery in the app
+
+## Tested machines
+
+| Machine | Result | Notes |
+| --- | --- | --- |
+| (add yours) | | |
+
+Got it working, or not, on your machine? Please open an issue with the machine model, the board and what you saw. Every report helps the compatibility list.
+
 ## Build and flash
 
-You need ESP-IDF 5.3 or 5.4.
+You need ESP-IDF 5.4 (tested with 5.4.2).
 
 ```sh
 idf.py -B build-s3zero -D SDKCONFIG=build-s3zero/sdkconfig \
@@ -27,57 +139,101 @@ To flash, hold **BOOT** while plugging the board into your computer, then run `i
 
 The native USB port is used for the flash drive, so logs come out on UART0 (TX GPIO43) at 115200 baud.
 
+Use `boards/t_dongle_s3.defaults` or `boards/generic_headless.defaults` for the other boards. Names, the setup SSID and the Wi-Fi power cap are under **Embroidery Connect** in `idf.py menuconfig`.
+
 ## Setup
 
-1. Plug the stick in. The light blinks blue.
-2. On your phone, join **DIY-Stick-Setup**. You can also scan a QR sticker printed with `WIFI:S:DIY-Stick-Setup;T:nopass;;`.
+1. Plug the stick in. The light blinks blue slowly.
+2. On your phone, join **Embroidery Connect Setup**. You can also scan a QR sticker printed with `WIFI:S:Embroidery Connect Setup;T:nopass;;`.
 3. The setup page opens by itself. If it doesn't, visit `http://192.168.4.1`. Choose your 2.4 GHz network.
-4. The stick restarts and joins your network. The light turns green.
-5. Note the 8-digit access code shown on the setup page and on the Saved page. Then open `http://diy-stick.local` and enter it. If you lose it, see [Access code](#access-code).
+4. The stick restarts and joins your network. The light turns green (see [Status light](#status-light)).
+5. Note the 8-digit access code shown on the setup page and on the Saved page. Then open `http://embroidery-connect.local` and enter it. If you lose it, see [Access code and pairing](#access-code-and-pairing).
 
-Hold **BOOT** for 5 seconds to forget Wi-Fi and go back to setup.
+Hold **BOOT** for 5 seconds (white blinking, then solid red) to forget Wi-Fi and go back to setup.
 
-## Access code
+## Access code and pairing
 
 Sending files needs an 8-digit access code. It is shown on the setup page and on the Saved page, so note it then.
 
-If you lost it, press **BOOT** once (a tap under 2 seconds) while the stick is on your Wi-Fi. The light pulses purple for 120 seconds, and pressing again extends the window. Open `http://diy-stick.local` in that time and the code fills in by itself; the page also lists it under "Access code" so you can copy it into ZigZag. The window closes shortly after a client sends the correct code.
+If you lost it, press **BOOT** once (a tap under 2 seconds) while the stick is on your Wi-Fi. The light pulses purple for 120 seconds, and pressing again extends the window. Open `http://embroidery-connect.local` in that time and the code fills in by itself; the page also lists it under "Access code" so you can copy it into ZigZag. The window closes shortly after a client sends the correct code.
 
-A press of 2 to 5 seconds does nothing. Holding 5 seconds forgets Wi-Fi.
+Holding 2 seconds starts a white blink; release before 5 seconds to cancel. Holding 5 seconds forgets Wi-Fi.
 
 ## Status light
 
+One RGB light, so each state has its own colour and pattern. When several apply, the first row that matches wins.
+
 | Light | Meaning |
 | --- | --- |
-| Blue blink | Setup network is open |
-| Cyan pulse | Joining Wi-Fi |
-| Dim green | Online, drive available to the machine |
-| Slow purple pulse | Pairing window open; the access code is available |
-| Amber | Writing over Wi-Fi; the machine doesn't see the drive |
-| Three white flashes | A file arrived |
-| Red | Something failed |
+| Solid red | Storage error: the drive could not be read and was left untouched (see [Reliability](#reliability)) |
+| White fast blink while BOOT is held (after 2 s), then solid red at 5 s | Forgetting Wi-Fi |
+| Solid orange | Writing: the drive is away from the machine |
+| Solid cyan | Handing the drive back to the machine (USB reconnect) |
+| Yellow fast blink | Receiving a file over Wi-Fi |
+| Three green flashes | File saved (checked by reading it back) |
+| Three red flashes | Send failed |
+| Purple pulse | Pairing window open; the access code is available |
+| Blue slow blink | Setup network is open |
+| Blue fast blink | Joining Wi-Fi |
+| Red slow blink | Wi-Fi failed (wrong password or network not found) |
+| Dim solid green | Online, machine attached |
+| Green slow pulse | Online, no machine attached |
+| Solid white (dim) | Booting |
 
-## Status API
+The flashes wait until writing and the USB reconnect are over, so they appear once the machine can see the file. A board without a light skips all of this.
 
-`GET /api/status` needs no code. It returns `board`, `storage`, `ip`, `hostname`, `usbHost`, `busy`, `net` and `pairing` (`true` while the pairing window is open). `code` is included only while `pairing` is `true` or the setup network is up. `wifiError` appears after a failed join.
+## Reliability
+
+- **Receive first, then write.** The whole upload is held in memory (PSRAM on the S3-Zero) and only when it has arrived completely is the drive taken from the machine. A dropped connection never touches the drive. If a file is too big for memory (a T-Dongle without PSRAM and a large file), it is streamed to the drive instead.
+- **Read-back check.** The saved file is read back and compared before `201` is returned. A mismatch restores the previous copy and returns `500`.
+- **One USB reconnect per burst.** After a change the drive stays with the stick for about 0.8 s; more changes in that time (several uploads or deletes in a row) reuse it. Then the stick unplugs and replugs itself once, so the machine rescans.
+- **No automatic format after first setup.** A blank stick formats itself once. After that, a volume that fails to mount is left alone: Wi-Fi and the web page keep running, the light is solid red, uploads return `503`, and `storageOk` is `false`. The web page then shows a **Format drive** button, which calls `POST /api/format`.
+- **Power.** Wi-Fi transmit power is capped at 15 dBm (`EC_WIFI_MAX_TX_QDBM`) to ease the load on weak USB ports. `uptime` and `reset` in `/api/status` tell you whether a "disconnect" was really a restart (`brownout`, `panic`, `watchdog`).
+
+## HTTP API
+
+Routes that need the access code expect it in the `X-Access-Code` header and answer `401` without it.
+
+| Route | Auth | Purpose | Main responses |
+| --- | --- | --- | --- |
+| `GET /api/status` | no | Board, storage, network and reset info | 200 |
+| `GET /api/files` | yes | List files and free space (up to 500 entries, 3 levels deep) | 200, 500, 503 |
+| `POST /files?path=...` | yes | Upload a file; add `&replace=1` to overwrite | 201, 400, 401, 408, 409, 411, 413, 503, 507, 500 |
+| `DELETE /files?path=...` | yes | Delete a file | 204, 400, 401, 404, 503, 500 |
+| `POST /api/rescan` | yes | Make the machine rescan (USB reconnect) | 204, 401, 503 |
+| `POST /api/format?confirm=yes` | yes | Erase and re-create the internal drive (not for a TF card) | 200, 400, 401 |
+| `POST /api/forget-wifi` | yes | Forget Wi-Fi and restart into setup | 202, 401 |
+
+`GET /api/status` returns `board`, `storage`, `storageOk`, `ip`, `name`, `hostname`, `usbHost`, `busy` (the drive is away from the machine, including the short wait and reconnect after a change), `uptime` (seconds), `reset` (why the stick last started: `power-on`, `brownout`, `panic`, `watchdog`, `software` or `other`), `net` (`setup`, `connecting` or `online`) and `pairing` (`true` while the pairing window is open). `code` is included only while `pairing` is `true` or the setup network is up. `wifiError` appears after a failed join.
 
 ## Sending a design
 
 ```sh
 curl -H "X-Access-Code: 12345678" --data-binary @poppy.jef \
-  "http://diy-stick.local/files?path=EMB/Embf/poppy.jef"
+  "http://embroidery-connect.local/files?path=EMB/Embf/poppy.jef"
 ```
 
 | Rule | What happens otherwise |
 | --- | --- |
 | A path has at most 95 bytes and 3 folders | 400 |
+| A `Content-Length` header is required | 411 |
 | A file is at most 8 MiB | 413 |
+| The upload must arrive completely | 400 (408 on a stall) |
+| The storage must be healthy | 503 |
 | An existing name is kept unless you add `&replace=1` | 409 |
 | There must be room for the file plus 16 KiB | 507 |
 
-Uploads are written to a temporary file and renamed when complete, so a dropped connection never leaves half a design behind.
+Uploads are written to a temporary file, read back and renamed, so a dropped connection never leaves half a design behind.
 
-While a file is listed, written or deleted, the drive is briefly taken away from the machine. Keep the machine idle while you send. Some machines only notice new files after you leave and reopen their USB menu.
+While a file is listed, written or deleted, the drive is briefly taken away from the machine. Keep the machine idle while you send. After a change the stick replugs itself once so the machine rescans; some machines still only notice new files after you leave and reopen their USB menu.
+
+## Troubleshooting
+
+- **Can't flash.** Enter download mode: hold **BOOT**, tap **RESET**, then release **BOOT**.
+- **Machine rejects the stick, but logs are needed.** The `boards/usb_log.defaults` debug build adds a USB serial (CDC) port next to the drive. Some machines reject such composite devices, so use the normal build on the machine.
+- **Won't join Wi-Fi.** Only 2.4 GHz networks work. A red slow blink means the password was wrong or the network wasn't found.
+- **Stick seemed to disconnect.** Check `reset` and `uptime` in `/api/status`: `brownout` points at a weak USB port, `panic` or `watchdog` at a firmware problem.
+- **Lost the access code.** Tap **BOOT** and open `http://embroidery-connect.local` within 120 seconds.
 
 ## License
 
