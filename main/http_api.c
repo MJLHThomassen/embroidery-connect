@@ -12,9 +12,11 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "nvs.h"
 #include "sdkconfig.h"
@@ -35,6 +37,10 @@
 #define MAX_UPLOAD        8388608u
 #define SPARE_BYTES       (16u * 1024u)
 #define RECV_CHUNK        4096
+// Without PSRAM the heap is also Wi-Fi's; buffering is only worth it for modest files.
+#define RAM_BUFFER_MAX    (96u * 1024u)
+#define RAM_BUFFER_MARGIN (64u * 1024u)
+#define VERIFY_CHUNK      1024
 #define MAX_STALLS        20
 #define MAX_LIST          500
 #define MAX_DEPTH         3
@@ -175,7 +181,7 @@ static const char *code_message(int code)
     case 400: return "upload incomplete";
     case 408: return "upload timed out";
     case 409: return "file exists";
-    case 503: return "drive busy";
+    case 503: return storage_ok() ? "drive busy" : "storage error";
     case 507: return "not enough free space";
     default:  return "storage error";
     }
@@ -210,31 +216,23 @@ static esp_err_t send_no_content(httpd_req_t *req)
     return httpd_resp_send(req, NULL, 0);
 }
 
-static void show_net_led(void)
+static esp_err_t drive_take(bool will_change)
 {
-    net_state_t s = wifi_prov_state();
-    if (s == NET_ONLINE && http_api_pairing_open()) {
-        status_led_set(LED_PAIRING);
-        return;
-    }
-    status_led_set(s == NET_SETUP_AP ? LED_SETUP : s == NET_CONNECTING ? LED_CONNECTING : LED_ONLINE);
-}
-
-static esp_err_t drive_take(void)
-{
-    status_led_set(LED_BUSY);
-    esp_err_t err = storage_begin_local();
+    esp_err_t err = storage_begin_local(will_change);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "storage_begin_local failed: %s", esp_err_to_name(err));
-        show_net_led();
     }
     return err;
 }
 
-static void drive_give(void)
+static void drive_give(bool changed)
 {
-    storage_end_local();
-    show_net_led();
+    storage_end_local(changed);
+}
+
+static esp_err_t send_drive_unavailable(httpd_req_t *req)
+{
+    return send_error(req, "503 Service Unavailable", storage_ok() ? "drive busy" : "storage error");
 }
 
 static void drop_stale_temp(void)
@@ -406,7 +404,34 @@ static bool make_parents(char *full)
     return true;
 }
 
-static int store_upload(httpd_req_t *req, const char *rel, bool replace, size_t len, upload_ctx_t *ctx)
+static bool verify_file(const char *path, const uint8_t *expect, size_t len)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return false;
+    }
+    uint8_t chunk[VERIFY_CHUNK];
+    size_t pos = 0;
+    bool ok = true;
+    while (pos < len) {
+        size_t want = len - pos < sizeof(chunk) ? len - pos : sizeof(chunk);
+        if (fread(chunk, 1, want, f) != want || memcmp(chunk, expect + pos, want) != 0) {
+            ok = false;
+            break;
+        }
+        pos += want;
+    }
+    if (ok && fgetc(f) != EOF) {
+        ok = false;
+    }
+    fclose(f);
+    return ok;
+}
+
+// ram != NULL: the whole body is already in memory and is written then read back to check.
+// ram == NULL: the body is streamed from the socket straight into the file.
+static int store_upload(httpd_req_t *req, const char *rel, bool replace, size_t len, const uint8_t *ram,
+                        upload_ctx_t *ctx)
 {
     drop_stale_temp();
 
@@ -430,8 +455,8 @@ static int store_upload(httpd_req_t *req, const char *rel, bool replace, size_t 
         return 500;
     }
 
-    uint8_t *buf = malloc(RECV_CHUNK);
-    if (!buf) {
+    uint8_t *buf = ram ? NULL : malloc(RECV_CHUNK);
+    if (!ram && !buf) {
         return 500;
     }
     FILE *f = fopen(TEMP_FILE, "wb");
@@ -441,40 +466,46 @@ static int store_upload(httpd_req_t *req, const char *rel, bool replace, size_t 
     }
 
     int code = 201;
-    int stalls = 0;
-    while (ctx->received < len) {
-        size_t want = len - ctx->received;
-        int r = httpd_req_recv(req, (char *)buf, want < RECV_CHUNK ? want : RECV_CHUNK);
-        if (r == HTTPD_SOCK_ERR_TIMEOUT) {
-            if (++stalls > MAX_STALLS) {
+    if (ram) {
+        if (fwrite(ram, 1, len, f) != len) {
+            code = errno == ENOSPC ? 507 : 500;
+        }
+    } else {
+        int stalls = 0;
+        while (ctx->received < len) {
+            size_t want = len - ctx->received;
+            int r = httpd_req_recv(req, (char *)buf, want < RECV_CHUNK ? want : RECV_CHUNK);
+            if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+                if (++stalls > MAX_STALLS) {
+                    ctx->socket_dead = true;
+                    code = 408;
+                    break;
+                }
+                continue;
+            }
+            if (r <= 0) {
                 ctx->socket_dead = true;
-                code = 408;
+                code = 400;
                 break;
             }
-            continue;
+            stalls = 0;
+            if (fwrite(buf, 1, (size_t)r, f) != (size_t)r) {
+                code = errno == ENOSPC ? 507 : 500;
+                break;
+            }
+            ctx->received += (size_t)r;
         }
-        if (r <= 0) {
-            ctx->socket_dead = true;
+        free(buf);
+        if (code == 201 && ctx->received != len) {
             code = 400;
-            break;
         }
-        stalls = 0;
-        if (fwrite(buf, 1, (size_t)r, f) != (size_t)r) {
-            code = errno == ENOSPC ? 507 : 500;
-            break;
-        }
-        ctx->received += (size_t)r;
     }
-    free(buf);
 
     if (code == 201 && (fflush(f) != 0 || fsync(fileno(f)) != 0)) {
         code = errno == ENOSPC ? 507 : 500;
     }
     if (fclose(f) != 0 && code == 201) {
         code = 500;
-    }
-    if (code == 201 && ctx->received != len) {
-        code = 400;
     }
     // FAT rename can't overwrite, so the old copy is set aside rather than deleted until the
     // new one is in place: a power cut at any step leaves at least one complete design.
@@ -489,6 +520,22 @@ static int store_upload(httpd_req_t *req, const char *rel, bool replace, size_t 
     if (code == 201 && rename(TEMP_FILE, full) != 0) {
         code = 500;
     }
+    bool placed = code == 201;
+    if (placed) {
+        bool good;
+        if (ram) {
+            good = verify_file(full, ram, len);
+        } else {
+            good = stat(full, &st) == 0 && (size_t)st.st_size == len;
+        }
+        if (!good) {
+            ESP_LOGE(TAG, "readback of %s does not match", rel);
+            code = 500;
+        }
+    }
+    if (code != 201 && placed) {
+        remove(full);
+    }
     if (set_aside) {
         if (code == 201) {
             remove(OLD_FILE);
@@ -500,6 +547,41 @@ static int store_upload(httpd_req_t *req, const char *rel, bool replace, size_t 
         remove(TEMP_FILE);
     }
     return code;
+}
+
+// Returns 0 when the whole body is in *out, else the status code for the failure.
+static int receive_body(httpd_req_t *req, size_t len, uint8_t **out, upload_ctx_t *ctx)
+{
+    uint8_t *ram = heap_caps_malloc(len, MALLOC_CAP_SPIRAM);
+    if (!ram && len <= RAM_BUFFER_MAX &&
+        heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) >= len + RAM_BUFFER_MARGIN) {
+        ram = heap_caps_malloc(len, MALLOC_CAP_8BIT);
+    }
+    if (!ram) {
+        *out = NULL;
+        return 0;
+    }
+    int stalls = 0;
+    while (ctx->received < len) {
+        int r = httpd_req_recv(req, (char *)ram + ctx->received, len - ctx->received);
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+            if (++stalls > MAX_STALLS) {
+                ctx->socket_dead = true;
+                free(ram);
+                return 408;
+            }
+            continue;
+        }
+        if (r <= 0) {
+            ctx->socket_dead = true;
+            free(ram);
+            return 400;
+        }
+        stalls = 0;
+        ctx->received += (size_t)r;
+    }
+    *out = ram;
+    return 0;
 }
 
 static esp_err_t upload_handler(httpd_req_t *req)
@@ -525,17 +607,27 @@ static esp_err_t upload_handler(httpd_req_t *req)
         return reject_and_close(req, "413 Payload Too Large", "file too large");
     }
 
-    upload_ctx_t ctx = {0};
-    int code;
-    if (drive_take() == ESP_OK) {
-        code = store_upload(req, rel, replace, len, &ctx);
-        drive_give();
-    } else {
-        code = 503;
+    if (!storage_ok()) {
+        return reject_and_close(req, "503 Service Unavailable", "storage error");
     }
 
+    upload_ctx_t ctx = {0};
+    uint8_t *ram = NULL;
+    status_led_set_receiving(true);
+    int code = receive_body(req, len, &ram, &ctx);
+    if (code == 0) {
+        if (drive_take(true) == ESP_OK) {
+            code = store_upload(req, rel, replace, len, ram, &ctx);
+            drive_give(code == 201);
+        } else {
+            code = 503;
+        }
+        free(ram);
+    }
+    status_led_set_receiving(false);
+
     if (code == 201) {
-        status_led_flash_received();
+        status_led_flash_result(true);
         char body[REL_MAX + 48];
         snprintf(body, sizeof(body), "{\"path\":\"%s\",\"size\":%u}", rel, (unsigned)len);
         ESP_LOGI(TAG, "stored %s (%u bytes)", rel, (unsigned)len);
@@ -547,7 +639,9 @@ static esp_err_t upload_handler(httpd_req_t *req)
         drain_body(req, ctx.received);
     }
     send_error(req, status_line(code), code_message(code));
-    status_led_set(LED_ERROR);
+    if (code != 409) {
+        status_led_flash_result(false);
+    }
     return ctx.socket_dead ? ESP_FAIL : ESP_OK;
 }
 
@@ -561,8 +655,8 @@ static esp_err_t delete_handler(httpd_req_t *req)
         return send_error(req, "400 Bad Request", "invalid path");
     }
 
-    if (drive_take() != ESP_OK) {
-        return send_error(req, "503 Service Unavailable", "drive busy");
+    if (drive_take(true) != ESP_OK) {
+        return send_drive_unavailable(req);
     }
     char full[PATH_BUF];
     snprintf(full, sizeof(full), "%s/%s", STORAGE_MOUNT, rel);
@@ -575,7 +669,10 @@ static esp_err_t delete_handler(httpd_req_t *req)
     } else {
         result = 204;
     }
-    drive_give();
+    drive_give(result == 204);
+    if (result != 404) {
+        status_led_flash_result(result == 204);
+    }
 
     if (result == 404) {
         return send_error(req, "404 Not Found", "no such file");
@@ -689,8 +786,8 @@ static esp_err_t files_handler(httpd_req_t *req)
     if (!authorized(req)) {
         return reject_and_close(req, "401 Unauthorized", "access code required");
     }
-    if (drive_take() != ESP_OK) {
-        return send_error(req, "503 Service Unavailable", "drive busy");
+    if (drive_take(false) != ESP_OK) {
+        return send_drive_unavailable(req);
     }
 
     drop_stale_temp();
@@ -706,7 +803,7 @@ static esp_err_t files_handler(httpd_req_t *req)
         list_walk(&l, path, 0);
         list_append(&l, l.truncated ? "],\"truncated\":true}" : "],\"truncated\":false}");
     }
-    drive_give();
+    drive_give(false);
 
     esp_err_t err;
     if (!ok || l.oom) {
@@ -723,11 +820,48 @@ static esp_err_t rescan_handler(httpd_req_t *req)
     if (!authorized(req)) {
         return reject_and_close(req, "401 Unauthorized", "access code required");
     }
-    if (drive_take() != ESP_OK) {
-        return send_error(req, "503 Service Unavailable", "drive busy");
+    if (drive_take(true) != ESP_OK) {
+        return send_drive_unavailable(req);
     }
-    drive_give();
+    drive_give(true);
     return send_no_content(req);
+}
+
+static bool confirmed(httpd_req_t *req)
+{
+    char query[QUERY_BUF], val[8];
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+        httpd_query_key_value(query, "confirm", val, sizeof(val)) == ESP_OK && strcmp(val, "yes") == 0) {
+        drain_body(req, 0);
+        return true;
+    }
+    if (req->content_len > 0 && req->content_len < sizeof(query)) {
+        int r = httpd_req_recv(req, query, req->content_len);
+        if (r == (int)req->content_len) {
+            query[r] = 0;
+            return httpd_query_key_value(query, "confirm", val, sizeof(val)) == ESP_OK && strcmp(val, "yes") == 0;
+        }
+    }
+    return false;
+}
+
+static esp_err_t format_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    if (!confirmed(req)) {
+        return send_error(req, "400 Bad Request", "confirm=yes required");
+    }
+    esp_err_t err = storage_format();
+    if (err == ESP_ERR_NOT_SUPPORTED) {
+        return send_error(req, "400 Bad Request", "not supported on a TF card");
+    }
+    if (err != ESP_OK) {
+        return send_error(req, "500 Internal Server Error", "format failed");
+    }
+    ESP_LOGW(TAG, "drive formatted on request");
+    return send_json(req, "200 OK", "{\"ok\":true}");
 }
 
 static void forget_wifi_task(void *arg)
@@ -749,19 +883,35 @@ static esp_err_t forget_wifi_handler(httpd_req_t *req)
     return send_json(req, "202 Accepted", "{\"ok\":true}");
 }
 
+static const char *reset_reason_name(void)
+{
+    switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "power-on";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_PANIC: return "panic";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "watchdog";
+    case ESP_RST_SW: return "software";
+    default: return "other";
+    }
+}
+
 static esp_err_t status_handler(httpd_req_t *req)
 {
     net_state_t net = wifi_prov_state();
     char ip[40] = "";
     wifi_prov_ip(ip, sizeof(ip));
     bool pairing = http_api_pairing_open();
-    char body[360];
+    char body[640];
     int n = snprintf(body, sizeof(body),
-                     "{\"board\":\"%s\",\"storage\":\"%s\",\"ip\":\"%s\",\"hostname\":\"%s\","
-                     "\"usbHost\":%s,\"busy\":%s,\"net\":\"%s\"",
-                     BOARD_NAME, storage_backend_name(), ip, CONFIG_EC_HOSTNAME,
+                     "{\"board\":\"%s\",\"storage\":\"%s\",\"ip\":\"%s\",\"name\":\"%s\",\"hostname\":\"%s\","
+                     "\"usbHost\":%s,\"busy\":%s,\"storageOk\":%s,\"uptime\":%lld,\"reset\":\"%s\",\"net\":\"%s\"",
+                     BOARD_NAME, storage_backend_name(), ip, CONFIG_EC_DISPLAY_NAME, CONFIG_EC_HOSTNAME,
                      storage_usb_host_connected() ? "true" : "false",
                      storage_is_local() ? "true" : "false",
+                     storage_ok() ? "true" : "false",
+                     (long long)(esp_timer_get_time() / 1000000), reset_reason_name(),
                      net == NET_SETUP_AP ? "setup" : net == NET_CONNECTING ? "connecting" : "online");
     if (n > 0 && (size_t)n < sizeof(body)) {
         n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"pairing\":%s", pairing ? "true" : "false");
@@ -831,6 +981,7 @@ esp_err_t http_api_start(void)
         {.uri = "/files",           .method = HTTP_POST,   .handler = upload_handler},
         {.uri = "/files",           .method = HTTP_DELETE, .handler = delete_handler},
         {.uri = "/api/rescan",      .method = HTTP_POST,   .handler = rescan_handler},
+        {.uri = "/api/format",      .method = HTTP_POST,   .handler = format_handler},
         {.uri = "/api/forget-wifi", .method = HTTP_POST,   .handler = forget_wifi_handler},
     };
     for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {

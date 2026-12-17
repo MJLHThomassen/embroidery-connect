@@ -30,25 +30,36 @@ static void watch_boot_button(void *arg)
             http_api_open_pairing();
         }
         held_ms = down ? held_ms + 100 : 0;
+        // Shorter presses are pairing taps, so the hold only shows once it can no longer be one.
+        status_led_set_hold(held_ms >= 2000 ? LED_HOLD_HELD : LED_HOLD_NONE);
         if (held_ms >= 5000) {
             ESP_LOGW(TAG, "BOOT held 5 s: forgetting Wi-Fi");
+            status_led_set_hold(LED_HOLD_ARMED);
+            vTaskDelay(pdMS_TO_TICKS(500));
             wifi_prov_forget_and_restart();
         }
+    }
+}
+
+static led_net_t current_net_led(void)
+{
+    switch (wifi_prov_state()) {
+    case NET_SETUP_AP:
+        return LED_NET_SETUP;
+    case NET_CONNECTING:
+        return wifi_prov_last_error() ? LED_NET_FAILED : LED_NET_CONNECTING;
+    default:
+        if (http_api_pairing_open()) {
+            return LED_NET_PAIRING;
+        }
+        return storage_usb_host_connected() ? LED_NET_ONLINE_HOST : LED_NET_ONLINE_FREE;
     }
 }
 
 static void follow_network_state(void *arg)
 {
     for (;;) {
-        net_state_t now = wifi_prov_state();
-        led_state_t want = now == NET_SETUP_AP ? LED_SETUP : now == NET_CONNECTING ? LED_CONNECTING : LED_ONLINE;
-        if (want == LED_ONLINE && http_api_pairing_open()) {
-            want = LED_PAIRING;
-        }
-        led_state_t cur = status_led_get();
-        if (cur != want && cur != LED_ERROR && cur != LED_BUSY && !storage_is_local()) {
-            status_led_set(want);
-        }
+        status_led_set_net(current_net_led());
         vTaskDelay(pdMS_TO_TICKS(250));
     }
 }
@@ -63,14 +74,13 @@ void app_main(void)
     ESP_ERROR_CHECK(err);
 
     status_led_init();
-    status_led_set(LED_CONNECTING);
 
     if (storage_init() != ESP_OK) {
         ESP_LOGE(TAG, "no storage");
-        status_led_set(LED_ERROR);
+        status_led_set_storage_error(true);
         return;
     }
-    ESP_LOGI(TAG, "%s, storage %s", BOARD_NAME, storage_backend_name());
+    ESP_LOGI(TAG, "%s, storage %s%s", BOARD_NAME, storage_backend_name(), storage_ok() ? "" : " (ERROR)");
 
     ESP_ERROR_CHECK(wifi_prov_start());
     ESP_ERROR_CHECK(http_api_start());

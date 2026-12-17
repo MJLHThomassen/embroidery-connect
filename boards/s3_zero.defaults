@@ -1,3 +1,7 @@
 CONFIG_BOARD_S3_ZERO=y
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_4mb.csv"
+# 2 MB quad PSRAM buffers whole uploads before the drive is touched; boards without it still boot.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y

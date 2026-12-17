@@ -18,20 +18,23 @@
 #include "led_strip.h"
 #endif
 
-#define TICK_MS          50
-#define ERROR_HOLD_TICKS (3000 / TICK_MS)
-#define PULSE_TICKS      40
-#define BLINK_HALF_TICKS 10
-#define FLASH_STEP_TICKS 2
+#define TICK_MS           25
+#define HALF_FAST         5
+#define HALF_SLOW         40
+#define FLASH_STEP_TICKS  4
 #define FLASH_TOTAL_TICKS (FLASH_STEP_TICKS * 6)
 
-/* Keeps every channel at or below this so the stick is not glaring next to the user. */
+/* Keeps every channel at or below this so the stick is not glaring or power hungry. */
 #define LED_MAX 40
 
 static const char *TAG = "status_led";
 
-static _Atomic led_state_t s_state = LED_CONNECTING;
-static atomic_uint s_flash_requests;
+static _Atomic led_net_t s_net = LED_NET_BOOT;
+static _Atomic led_activity_t s_activity = LED_ACT_NONE;
+static _Atomic led_hold_t s_hold = LED_HOLD_NONE;
+static atomic_bool s_storage_error;
+static atomic_bool s_receiving;
+static atomic_uint s_flash;
 
 #if BOARD_LED_KIND == LED_KIND_WS2812
 static led_strip_handle_t s_strip;
@@ -60,96 +63,97 @@ static void led_write(uint8_t r, uint8_t g, uint8_t b)
 #endif
 }
 
-static uint8_t pulse_level(uint32_t tick)
+static uint8_t pulse_level(uint32_t tick, uint32_t period, uint8_t max)
 {
-    uint32_t phase = tick % PULSE_TICKS;
-    uint32_t half = PULSE_TICKS / 2;
-    uint32_t up = phase < half ? phase : PULSE_TICKS - phase;
-    return (uint8_t)(4 + (up * (LED_MAX - 4)) / half);
+    uint32_t phase = tick % period;
+    uint32_t half = period / 2;
+    uint32_t up = phase < half ? phase : period - phase;
+    return (uint8_t)(2 + (up * (max - 2u)) / half);
+}
+
+static bool blink(uint32_t tick, uint32_t half)
+{
+    return (tick / half) % 2 == 0;
+}
+
+typedef struct {
+    uint8_t r, g, b;
+} rgb_t;
+
+static rgb_t net_color(led_net_t net, uint32_t tick)
+{
+    switch (net) {
+    case LED_NET_BOOT:
+        return (rgb_t){20, 20, 20};
+    case LED_NET_SETUP:
+        return blink(tick, HALF_SLOW) ? (rgb_t){0, 0, LED_MAX} : (rgb_t){0};
+    case LED_NET_CONNECTING:
+        return blink(tick, HALF_FAST) ? (rgb_t){0, 0, LED_MAX} : (rgb_t){0};
+    case LED_NET_FAILED:
+        return blink(tick, HALF_SLOW) ? (rgb_t){LED_MAX, 0, 0} : (rgb_t){0};
+    case LED_NET_ONLINE_HOST:
+        return (rgb_t){0, 10, 0};
+    case LED_NET_ONLINE_FREE:
+        return (rgb_t){0, pulse_level(tick, 120, 30), 0};
+    case LED_NET_PAIRING: {
+        uint8_t lvl = pulse_level(tick, 60, LED_MAX);
+        return (rgb_t){lvl, 0, lvl};
+    }
+    }
+    return (rgb_t){0};
 }
 
 static void led_task(void *arg)
 {
     (void)arg;
     uint32_t tick = 0;
-    led_state_t base = LED_CONNECTING;
-    bool in_error = false;
-    uint32_t error_end = 0;
     unsigned flash_seen = 0;
-    int flash_pos = -1;
+    bool flash_queued = false;
+    bool flash_ok = false;
+    int flash_pos = 0;
+    rgb_t last = {1, 1, 1};
 
     TickType_t last_wake = xTaskGetTickCount();
 
     for (;;) {
-        led_state_t st = atomic_load(&s_state);
-
-        if (st == LED_ERROR) {
-            if (!in_error) {
-                in_error = true;
-                error_end = tick + ERROR_HOLD_TICKS;
-            } else if ((int32_t)(tick - error_end) >= 0) {
-                in_error = false;
-                st = base;
-                led_state_t expected = LED_ERROR;
-                // A concurrent status_led_set() wins over the restore.
-                if (!atomic_compare_exchange_strong(&s_state, &expected, base)) {
-                    st = expected;
-                    base = st;
-                }
-            }
-        } else {
-            in_error = false;
-            base = st;
-        }
-
-        unsigned requested = atomic_load(&s_flash_requests);
-        if (requested != flash_seen) {
-            flash_seen = requested;
+        unsigned flash_req = atomic_load(&s_flash);
+        if (flash_req != flash_seen) {
+            flash_seen = flash_req;
+            flash_queued = true;
+            flash_ok = flash_req & 1;
             flash_pos = 0;
         }
 
-        uint8_t r = 0, g = 0, b = 0;
+        led_activity_t act = atomic_load(&s_activity);
+        led_hold_t hold = atomic_load(&s_hold);
+        rgb_t c;
 
-        if (flash_pos >= 0) {
-            if ((flash_pos / FLASH_STEP_TICKS) % 2 == 0) {
-                r = g = b = LED_MAX;
-            }
+        if (atomic_load(&s_storage_error)) {
+            c = (rgb_t){LED_MAX, 0, 0};
+        } else if (hold == LED_HOLD_ARMED) {
+            c = (rgb_t){LED_MAX, 0, 0};
+        } else if (hold == LED_HOLD_HELD) {
+            c = blink(tick, HALF_FAST) ? (rgb_t){22, 22, 22} : (rgb_t){0};
+        } else if (act == LED_ACT_WRITING) {
+            c = (rgb_t){LED_MAX, 10, 0};
+        } else if (act == LED_ACT_HANDBACK) {
+            c = (rgb_t){0, 28, 28};
+        } else if (atomic_load(&s_receiving)) {
+            c = blink(tick, HALF_FAST) ? (rgb_t){LED_MAX, 28, 0} : (rgb_t){0};
+        } else if (flash_queued) {
+            bool on = (flash_pos / FLASH_STEP_TICKS) % 2 == 0;
+            c = !on ? (rgb_t){0} : flash_ok ? (rgb_t){0, LED_MAX, 0} : (rgb_t){LED_MAX, 0, 0};
             if (++flash_pos >= FLASH_TOTAL_TICKS) {
-                flash_pos = -1;
+                flash_queued = false;
             }
         } else {
-            switch (st) {
-            case LED_SETUP:
-                if ((tick / BLINK_HALF_TICKS) % 2 == 0) {
-                    b = LED_MAX;
-                }
-                break;
-            case LED_CONNECTING: {
-                uint8_t lvl = pulse_level(tick);
-                g = lvl;
-                b = lvl;
-                break;
-            }
-            case LED_ONLINE:
-                g = 15;
-                break;
-            case LED_BUSY:
-                r = LED_MAX;
-                g = 16;
-                break;
-            case LED_ERROR:
-                r = LED_MAX;
-                break;
-            case LED_PAIRING: {
-                uint8_t lvl = pulse_level(tick / 2);
-                r = lvl;
-                b = lvl;
-                break;
-            }
-            }
+            c = net_color(atomic_load(&s_net), tick);
         }
 
-        led_write(r, g, b);
+        if (c.r != last.r || c.g != last.g || c.b != last.b) {
+            led_write(c.r, c.g, c.b);
+            last = c;
+        }
         tick++;
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TICK_MS));
     }
@@ -198,26 +202,45 @@ void status_led_init(void)
     }
 }
 
-void status_led_set(led_state_t state)
+void status_led_set_net(led_net_t state)
 {
-    atomic_store(&s_state, state);
+    atomic_store(&s_net, state);
 }
 
-void status_led_flash_received(void)
+void status_led_set_activity(led_activity_t activity)
 {
-    atomic_fetch_add(&s_flash_requests, 1);
+    atomic_store(&s_activity, activity);
 }
 
-led_state_t status_led_get(void)
+void status_led_set_receiving(bool on)
 {
-    return atomic_load(&s_state);
+    atomic_store(&s_receiving, on);
+}
+
+void status_led_set_storage_error(bool on)
+{
+    atomic_store(&s_storage_error, on);
+}
+
+void status_led_set_hold(led_hold_t hold)
+{
+    atomic_store(&s_hold, hold);
+}
+
+void status_led_flash_result(bool ok)
+{
+    unsigned cur = atomic_load(&s_flash);
+    atomic_store(&s_flash, (((cur >> 1) + 1) << 1) | (ok ? 1u : 0u));
 }
 
 #else
 
 void status_led_init(void) {}
-void status_led_set(led_state_t state) { (void)state; }
-void status_led_flash_received(void) {}
-led_state_t status_led_get(void) { return LED_ONLINE; }
+void status_led_set_net(led_net_t state) { (void)state; }
+void status_led_set_activity(led_activity_t activity) { (void)activity; }
+void status_led_set_receiving(bool on) { (void)on; }
+void status_led_set_storage_error(bool on) { (void)on; }
+void status_led_set_hold(led_hold_t hold) { (void)hold; }
+void status_led_flash_result(bool ok) { (void)ok; }
 
 #endif

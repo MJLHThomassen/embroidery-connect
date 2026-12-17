@@ -59,6 +59,8 @@
       <dt>Storage</dt><dd id="stStorage">...</dd>
       <dt>Address</dt><dd id="stIp">...</dd>
       <dt>Free space</dt><dd id="stFree">...</dd>
+      <dt>Uptime</dt><dd id="stUptime">...</dd>
+      <dt>Last restart</dt><dd id="stReset">...</dd>
     </dl>
   </section>
 
@@ -84,6 +86,7 @@
     <div class="row">
       <button id="rescan" class="secondary">Rescan drive</button>
       <button id="forget" class="danger">Forget Wi-Fi</button>
+      <button id="format" class="danger hidden">Format drive</button>
     </div>
     <div id="devMsg" class="muted"></div>
   </section>
@@ -159,7 +162,10 @@
   function loadStatus() {
     return fetch("/api/status").then(function (r) { return r.json(); }).then(function (s) {
       $("stUsb").textContent = s.usbHost ? "Connected" : "Not connected";
-      $("stStorage").textContent = s.storage + (s.busy ? " (in use)" : "");
+      $("stStorage").textContent = s.storageOk === false ? s.storage + " (ERROR)" : s.storage + (s.busy ? " (in use)" : "");
+      $("stUptime").textContent = s.uptime < 120 ? s.uptime + " s" : Math.floor(s.uptime / 60) + " min";
+      $("stReset").textContent = s.reset;
+      $("format").classList.toggle("hidden", s.storageOk !== false);
       $("stIp").textContent = (s.ip || "-") + " / " + s.hostname + ".local";
     }).catch(function () {
       $("stUsb").textContent = "Unreachable";
@@ -286,6 +292,14 @@
     if (!confirm("Forget the saved Wi-Fi network? The stick restarts in setup mode.")) return;
     api("/api/forget-wifi", { method: "POST" }).then(function (r) {
       $("devMsg").textContent = r.ok ? "Restarting in setup mode. Join the stick's Wi-Fi network to set it up again." : "Request failed.";
+    }).catch(function () { $("devMsg").textContent = "Device unreachable."; });
+  };
+
+  $("format").onclick = function () {
+    if (!confirm("Format the drive? Every file on it will be erased.")) return;
+    api("/api/format?confirm=yes", { method: "POST" }).then(function (r) {
+      if (r.ok) { $("devMsg").textContent = "Drive formatted."; loadStatus(); loadFiles(); return; }
+      return errorText(r).then(function (m) { $("devMsg").textContent = "Format failed: " + m; });
     }).catch(function () { $("devMsg").textContent = "Device unreachable."; });
   };
 

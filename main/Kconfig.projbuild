@@ -20,10 +20,21 @@ config EC_GENERIC_LED_GPIO
 
 config EC_HOSTNAME
     string "mDNS hostname"
-    default "diy-stick"
+    default "embroidery-connect"
+
+config EC_DISPLAY_NAME
+    string "Display name (mDNS instance, /api/status)"
+    default "Embroidery Connect"
 
 config EC_SETUP_SSID
     string "Setup access point name"
-    default "DIY-Stick-Setup"
+    default "Embroidery Connect Setup"
+
+config EC_WIFI_MAX_TX_QDBM
+    int "Wi-Fi max TX power (units of 0.25 dBm, 60 = 15 dBm)"
+    default 60
+    range 8 84
+    help
+        A lower cap keeps current peaks down on weak USB ports of embroidery machines.
 
 endmenu

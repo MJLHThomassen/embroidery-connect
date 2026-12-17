@@ -159,6 +159,15 @@ static void dns_stop(void)
     s_dns_run = false;
 }
 
+// Wi-Fi transmit peaks are a classic cause of brownouts on weak host USB ports.
+static void cap_tx_power(void)
+{
+    esp_err_t err = esp_wifi_set_max_tx_power(CONFIG_EC_WIFI_MAX_TX_QDBM);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "set_max_tx_power: %s", esp_err_to_name(err));
+    }
+}
+
 static void open_setup_ap(void)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -175,6 +184,7 @@ static void open_setup_ap(void)
         ap.ap.authmode = WIFI_AUTH_OPEN;
         if (esp_wifi_set_mode(WIFI_MODE_APSTA) == ESP_OK && esp_wifi_set_config(WIFI_IF_AP, &ap) == ESP_OK) {
             s_ap_up = true;
+            cap_tx_power();
             s_state = NET_SETUP_AP;
             dns_start();
             ESP_LOGI(TAG, "setup AP \"%s\" up", CONFIG_EC_SETUP_SSID);
@@ -192,12 +202,13 @@ static void go_online(void)
     if (s_ap_up) {
         dns_stop();
         esp_wifi_set_mode(WIFI_MODE_STA);
+        cap_tx_power();
         s_ap_up = false;
     }
     if (!s_mdns_ready) {
         if (mdns_init() == ESP_OK) {
             mdns_hostname_set(CONFIG_EC_HOSTNAME);
-            mdns_instance_name_set(CONFIG_EC_HOSTNAME);
+            mdns_instance_name_set(CONFIG_EC_DISPLAY_NAME);
             mdns_service_add(NULL, "_http", "_tcp", 80, NULL, 0);
             s_mdns_ready = true;
         } else {
@@ -320,6 +331,7 @@ esp_err_t wifi_prov_start(void)
         ESP_LOGI(TAG, "joining saved network \"%s\"", (const char *)sta.sta.ssid);
     }
     ESP_ERROR_CHECK(esp_wifi_start());
+    cap_tx_power();
 
     if (!s_have_creds) {
         // APSTA even without credentials: the scan in /api/scan needs the STA interface.
