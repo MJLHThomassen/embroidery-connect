@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embroidery Connect Manager</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f4f5f7; --card:#fff; --fg:#1c2330; --mut:#697386; --line:#dde1e8; --acc:#2563eb; --accfg:#fff; --ok:#16a34a; --bad:#dc2626; --warn:#d97706; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1d2128; --fg:#e6e9ef; --mut:#98a2b3; --line:#303642; --acc:#5b8cff; --accfg:#0b1020; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.35rem; margin:8px 0 2px; }
+  h2 { font-size:1rem; margin:0; }
+  .sub, .muted { color:var(--mut); }
+  .sub { margin:0 0 16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+  .head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+  button { font:inherit; padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:transparent; color:inherit; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--acc); }
+  button:disabled { opacity:.5; cursor:default; }
+  button.primary { background:var(--acc); color:var(--accfg); border-color:var(--acc); }
+  button.danger { color:var(--bad); }
+  input[type=text], select { font:inherit; padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:transparent; color:inherit; min-width:0; }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .row > .grow { flex:1 1 180px; }
+  .stick { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:8px; }
+  .stick .top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--mut); flex:none; }
+  .dot.on { background:var(--ok); } .dot.off { background:var(--bad); }
+  input.name { font-weight:600; border-color:transparent; padding:3px 6px; flex:1 1 140px; }
+  input.name:hover { border-color:var(--line); }
+  .meta { display:flex; flex-wrap:wrap; gap:4px 14px; margin:6px 0; font-size:.9rem; }
+  .bar { height:6px; border-radius:3px; background:var(--line); overflow:hidden; margin:6px 0; }
+  .bar > i { display:block; height:100%; background:var(--acc); width:0; }
+  .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .err { color:var(--bad); } .okc { color:var(--ok); } .warn { color:var(--warn); }
+  #drop { border:2px dashed var(--line); border-radius:10px; padding:22px 12px; text-align:center; color:var(--mut); cursor:pointer; margin-top:10px; }
+  #drop.over, #drop:focus-visible { border-color:var(--acc); color:var(--fg); outline:none; }
+  .item { border-top:1px solid var(--line); padding:8px 0; }
+  .item .line { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between; }
+  .item .nm { overflow-wrap:anywhere; }
+  .item .bar { margin:6px 0 2px; }
+  dialog { border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--fg); width:min(680px, calc(100vw - 24px)); padding:16px; }
+  dialog::backdrop { background:rgba(0,0,0,.5); }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); }
+  td.num, th.num { text-align:right; white-space:nowrap; }
+  td.path { overflow-wrap:anywhere; }
+  .scroll { max-height:50vh; overflow:auto; margin:8px 0; }
+  .step { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
+  footer { color:var(--mut); font-size:.85rem; padding:4px 2px 24px; }
+  a { color:var(--acc); }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Embroidery Connect Manager</h1>
+  <p class="sub">Send designs to your Embroidery Connect sticks and manage the files on them.</p>
+
+  <section>
+    <div class="head"><h2>Sticks</h2><button id="addBtn" class="primary">Add stick</button></div>
+    <div id="addPanel" class="hidden"></div>
+    <div id="sticks"></div>
+  </section>
+
+  <section>
+    <div class="head"><h2>Send files</h2></div>
+    <div class="row"><label for="target">Send to</label><select id="target" class="grow"></select></div>
+    <div id="drop" tabindex="0" role="button">Drop embroidery files here, or click to choose</div>
+    <input id="picker" type="file" multiple hidden>
+    <div id="queue"></div>
+    <p id="note" class="muted hidden">The machine sees the new files after the stick reconnects (a second or two).</p>
+  </section>
+
+  <footer>
+    <a href="https://github.com/deantonious/embroidery-connect" target="_blank" rel="noopener">Embroidery Connect on GitHub</a>.
+    Your browser may ask permission to access devices on your local network; allow it so this page can reach the sticks.
+  </footer>
+</main>
+
+<dialog id="filesDlg">
+  <div class="head"><h2 id="filesTitle">Files</h2><button id="filesClose">Close</button></div>
+  <div id="filesInfo" class="muted"></div>
+  <div class="scroll"><table><thead><tr><th><input type="checkbox" id="selAll" aria-label="Select all"></th><th>Path</th><th class="num">Size</th></tr></thead><tbody id="filesBody"></tbody></table></div>
+  <div id="filesMsg" class="muted"></div>
+  <div class="row"><button id="delBtn" class="danger" disabled>Delete selected</button><button id="reloadBtn">Reload</button></div>
+  <p class="muted">Listing files briefly takes the drive away from the machine.</p>
+</dialog>
+
+<script>
+"use strict";
+const KEY = "ec-manager-sticks", LAST = "ec-manager-last";
+const FAT_BAD = /[\\\/:*?"<>|\u0000-\u001f\u007f]/g;
+const REL_MAX = 95;
+const $ = (id) => document.getElementById(id);
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else if (v === true) el.setAttribute(k, "");
+    else if (v !== false && v != null) el.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null) el.append(c);
+  return el;
+}
+
+function load() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) || "[]");
+    return Array.isArray(v) ? v.filter((s) => s && s.host && s.code) : [];
+  } catch { return []; }
+}
+let sticks = load();
+const live = new Map(); // id -> {status, online, busy, total, free, error}
+const save = () => localStorage.setItem(KEY, JSON.stringify(sticks));
+const rt = (id) => { if (!live.has(id)) live.set(id, {}); return live.get(id); };
+
+function normHost(raw) {
+  let s = String(raw).trim().replace(/^[a-z]+:\/\//i, "").replace(/[\/?#].*$/, "").toLowerCase();
+  return /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(s) ? s : "";
+}
+const base = (host) => "http://" + host;
+
+async function fetchT(url, opts = {}, ms = 4000, outer) {
+  const ctl = new AbortController();
+  const stop = () => ctl.abort();
+  outer?.addEventListener("abort", stop);
+  const t = setTimeout(stop, ms);
+  try { return await fetch(url, { ...opts, signal: ctl.signal, cache: "no-store" }); }
+  finally { clearTimeout(t); outer?.removeEventListener("abort", stop); }
+}
+const getStatus = async (host, ms, sig) => {
+  const r = await fetchT(base(host) + "/api/status", {}, ms, sig);
+  if (!r.ok) throw new Error("status " + r.status);
+  return r.json();
+};
+async function getFiles(host, code) {
+  const r = await fetchT(base(host) + "/api/files", { headers: { "X-Access-Code": code } }, 15000);
+  if (r.status === 401) throw new Error("Wrong access code");
+  if (r.status === 503) throw new Error("The stick is busy. Try again.");
+  if (!r.ok) throw new Error("The stick refused the request (" + r.status + ")");
+  return r.json();
+}
+const unreachable = (host) => "Couldn't reach the stick at " + host;
+
+function fmt(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+  if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+  return (n / 1073741824).toFixed(1) + " GB";
+}
+const maskCode = (c) => "\u2022".repeat(Math.max(0, c.length - 2)) + c.slice(-2);
+const stickName = (s) => s.name || rt(s.id).status?.name || rt(s.id).status?.hostname || s.host;
+
+/* ---- sticks list ---- */
+function renderSticks() {
+  const box = $("sticks");
+  box.textContent = "";
+  if (!sticks.length) box.append(h("p", { class: "muted" }, "No sticks yet. Add one to get started."));
+  for (const s of sticks) {
+    const r = rt(s.id);
+    const usb = r.online === false ? "Offline" : r.online ? (r.status.usbHost ? "USB connected" : "No USB host") : "Checking\u2026";
+    const dot = h("span", { class: "dot " + (r.online === true ? "on" : r.online === false ? "off" : "") });
+    const name = h("input", { type: "text", class: "name", value: s.name || r.status?.name || r.status?.hostname || "", placeholder: s.host, "aria-label": "Stick name",
+      onchange: (e) => { s.name = e.target.value.trim(); save(); renderTargets(); } });
+    let shown = false;
+    const codeEl = h("span", {}, "Code " + maskCode(s.code));
+    const reveal = h("button", { onclick: () => { shown = !shown; codeEl.textContent = "Code " + (shown ? s.code : maskCode(s.code)); reveal.textContent = shown ? "Hide" : "Show"; } }, "Show");
+    reveal.style.padding = "0 6px";
+    const used = r.total ? Math.round((1 - r.free / r.total) * 100) : 0;
+    box.append(h("div", { class: "stick" },
+      h("div", { class: "top" }, dot, name, h("span", { class: "muted" }, usb)),
+      h("div", { class: "meta muted" }, h("span", {}, s.host), r.status?.board ? h("span", {}, r.status.board) : null, codeEl, reveal),
+      r.total ? h("div", {}, h("div", { class: "bar" }, h("i", { style: "width:" + used + "%" })), h("span", { class: "muted" }, fmt(r.free) + " free of " + fmt(r.total))) : null,
+      r.error ? h("div", { class: "err" }, r.error) : null,
+      h("div", { class: "acts" },
+        h("button", { disabled: r.busy, onclick: () => refresh(s) }, r.busy ? "Refreshing\u2026" : "Refresh"),
+        h("button", { onclick: () => openFiles(s) }, "Files\u2026"),
+        h("button", { class: "danger", onclick: () => { if (confirm("Remove \u201c" + stickName(s) + "\u201d from this list? Files on the stick are not touched.")) { sticks = sticks.filter((x) => x.id !== s.id); save(); renderAll(); } } }, "Remove"))));
+  }
+}
+async function refresh(s) {
+  const r = rt(s.id);
+  if (r.busy) return;
+  r.busy = true; renderSticks();
+  try { r.status = await getStatus(s.host, 4000); r.online = true; r.error = ""; }
+  catch { r.online = false; r.error = unreachable(s.host); }
+  r.busy = false;
+  renderSticks(); renderTargets();
+}
+function renderTargets() {
+  const sel = $("target"), last = localStorage.getItem(LAST);
+  sel.textContent = "";
+  for (const s of sticks) sel.append(h("option", { value: s.id, selected: s.id === last }, stickName(s) + " (" + s.host + ")"));
+  if (!sticks.length) sel.append(h("option", { value: "" }, "Add a stick first"));
+  sel.disabled = !sticks.length;
+}
+const renderAll = () => { renderSticks(); renderTargets(); };
+
+/* ---- add stick ---- */
+let pairAbort = null;
+function closeAdd() { pairAbort?.abort(); pairAbort = null; $("addPanel").classList.add("hidden"); $("addPanel").textContent = ""; $("addBtn").disabled = false; }
+
+function openAdd() {
+  $("addBtn").disabled = true;
+  const panel = $("addPanel");
+  panel.classList.remove("hidden"); panel.textContent = "";
+  const addr = h("input", { type: "text", class: "grow", placeholder: "192.168.1.50 or embroidery-connect.local", "aria-label": "Stick address", autocapitalize: "off", spellcheck: "false" });
+  const msg = h("div", { class: "muted", role: "status" });
+  const step2 = h("div", { class: "step hidden" });
+  const check = h("button", { class: "primary" }, "Check");
+  const cancel = h("button", { onclick: closeAdd }, "Cancel");
+  panel.append(h("div", { class: "row" }, addr, check, cancel), msg, step2);
+  addr.focus();
+  let host = "";
+
+  async function doCheck() {
+    host = normHost(addr.value);
+    if (!host) { msg.className = "err"; msg.textContent = "Enter an IP address or host name."; return; }
+    check.disabled = true; msg.className = "muted"; msg.textContent = "Checking " + host + "\u2026"; step2.classList.add("hidden");
+    try {
+      const st = await getStatus(host, 4000);
+      msg.className = "okc"; msg.textContent = "Found " + (st.name || st.hostname || host) + (st.board ? " (" + st.board + ")" : "") + ".";
+      showPair(st);
+    } catch { msg.className = "err"; msg.textContent = unreachable(host); }
+    check.disabled = false;
+  }
+  check.onclick = doCheck;
+  addr.addEventListener("keydown", (e) => { if (e.key === "Enter") doCheck(); });
+
+  function showPair(st) {
+    step2.textContent = ""; step2.classList.remove("hidden");
+    const info = h("div", { class: "muted", role: "status" });
+    const btnPair = h("button", { class: "primary" }, "Pair with the stick\u2019s button");
+    const codeIn = h("input", { type: "text", inputmode: "numeric", maxlength: "8", placeholder: "8-digit code", "aria-label": "Access code" });
+    const btnCode = h("button", {}, "Use code");
+    step2.append(
+      h("p", { class: "muted" }, "Press the button on the stick once, then wait for the code to appear here."), h("div", { class: "row" }, btnPair),
+      h("p", { class: "muted" }, "Or enter the access code instead:"), h("div", { class: "row" }, codeIn, btnCode), info);
+
+    async function finish(code) {
+      info.className = "muted"; info.textContent = "Checking the code\u2026";
+      try { await getFiles(host, code); }
+      catch (e) { info.className = "err"; info.textContent = e.name === "AbortError" || e instanceof TypeError ? unreachable(host) : e.message; return false; }
+      const existing = sticks.find((x) => x.host === host);
+      if (existing) existing.code = code;
+      else sticks.push({ id: Math.random().toString(36).slice(2, 10), name: "", host, code });
+      save(); closeAdd();
+      const s = sticks.find((x) => x.host === host); rt(s.id).status = st; rt(s.id).online = true;
+      renderAll(); refresh(s);
+      return true;
+    }
+    btnCode.onclick = () => {
+      const c = codeIn.value.trim();
+      if (!/^\d{8}$/.test(c)) { info.className = "err"; info.textContent = "The code is 8 digits."; return; }
+      finish(c);
+    };
+    btnPair.onclick = async () => {
+      pairAbort = new AbortController();
+      const sig = pairAbort.signal, end = Date.now() + 120000;
+      const stopBtn = h("button", { onclick: () => pairAbort?.abort() }, "Stop waiting");
+      btnPair.disabled = true; btnCode.disabled = true;
+      info.className = "muted"; info.textContent = "";
+      const label = h("span", {});
+      info.append(label, " ", stopBtn);
+      let code = "";
+      while (!sig.aborted && Date.now() < end && !code) {
+        label.textContent = "Waiting for the button press\u2026 " + Math.ceil((end - Date.now()) / 1000) + " s left";
+        try { code = (await getStatus(host, 3000, sig)).code || ""; } catch { /* keep polling; the stick may be briefly busy */ }
+        if (code) break;
+        await new Promise((res) => { const t = setTimeout(res, 2000); sig.addEventListener("abort", () => { clearTimeout(t); res(); }, { once: true }); });
+      }
+      const aborted = sig.aborted;
+      if (!panel.isConnected || !step2.isConnected) return;
+      btnPair.disabled = false; btnCode.disabled = false;
+      if (code) { pairAbort = null; await finish(code); }
+      else { info.className = aborted ? "muted" : "err"; info.textContent = aborted ? "Stopped." : "No button press seen in 2 minutes."; pairAbort = null; }
+    };
+  }
+}
+
+/* ---- send ---- */
+const queue = [];
+let pumping = false, batchOk = false;
+const enc = new TextEncoder();
+const bytes = (s) => enc.encode(s).length;
+
+function splitExt(name) { const i = name.lastIndexOf("."); return i > 0 ? [name.slice(0, i), name.slice(i)] : [name, ""]; }
+function clipBytes(s, max) { let out = ""; for (const ch of s) { if (bytes(out + ch) > max) break; out += ch; } return out; }
+function makePath(fileName, suffix = "") {
+  let [stem, ext] = splitExt(fileName.replace(FAT_BAD, "_"));
+  stem = stem.replace(/^[.\s]+/, "").replace(/[.\s]+$/, "");
+  ext = ext.replace(/[.\s]+$/, "");
+  if (!ext || ext === ".") return "";
+  if (!stem) stem = "design";
+  const prefix = ext.toLowerCase() === ".jef" ? "EMB/Embf/" : "";
+  const room = REL_MAX - bytes(prefix) - bytes(ext) - bytes(suffix);
+  if (room < 1) return "";
+  return prefix + clipBytes(stem, room) + suffix + ext;
+}
+function sendError(status, host) {
+  switch (status) {
+    case 0: return unreachable(host);
+    case 401: return "Wrong access code";
+    case 413: return "File too large for the stick";
+    case 503: return "The stick is busy. Try again.";
+    case 507: return "Not enough room on the stick";
+    case 400: return "The stick rejected the file name";
+    default: return "The stick refused the file (" + status + ")";
+  }
+}
+function upload(stick, path, file, onProgress) {
+  return new Promise((resolve) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", base(stick.host) + "/files?path=" + encodeURIComponent(path));
+    x.setRequestHeader("X-Access-Code", stick.code);
+    x.timeout = 10 * 60 * 1000;
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    x.onload = () => resolve(x.status);
+    x.onerror = x.ontimeout = x.onabort = () => resolve(0);
+    x.send(file);
+  });
+}
+
+function addFiles(files) {
+  const stick = sticks.find((s) => s.id === $("target").value);
+  if (!stick) { alert("Add a stick first."); return; }
+  localStorage.setItem(LAST, stick.id);
+  for (const file of files) {
+    const it = { file, stick, state: "wait", path: makePath(file.name), msg: "", pct: 0 };
+    it.bar = h("i", { style: "width:0" });
+    it.status = h("span", {});
+    it.retry = h("button", { class: "hidden", onclick: () => { it.state = "wait"; paint(it); pump(); } }, "Retry");
+    it.row = h("div", { class: "item" },
+      h("div", { class: "line" }, h("span", { class: "nm" }, file.name, h("span", { class: "muted" }, " \u2192 ", it.path || "?"), h("span", { class: "muted" }, " on " + stickName(stick))), h("span", {}, it.status, " ", it.retry)),
+      h("div", { class: "bar" }, it.bar));
+    if (!it.path) { it.state = "error"; it.msg = "File needs an extension and a name the stick accepts"; }
+    it.pathEl = it.row.querySelector(".nm .muted");
+    queue.push(it); $("queue").append(it.row); paint(it);
+  }
+  $("note").classList.add("hidden");
+  pump();
+}
+function paint(it) {
+  it.bar.style.width = (it.state === "done" ? 100 : Math.round(it.pct * 100)) + "%";
+  it.status.className = it.state === "done" ? "okc" : it.state === "error" ? "err" : "muted";
+  it.status.textContent = it.state === "done" ? "\u2713 Sent" : it.state === "error" ? it.msg : it.state === "run" ? Math.round(it.pct * 100) + "%" : "Waiting";
+  it.retry.classList.toggle("hidden", it.state !== "error" || !it.path);
+  it.pathEl.textContent = " \u2192 " + (it.path || "?");
+}
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  let it;
+  while ((it = queue.find((q) => q.state === "wait"))) {
+    it.state = "run"; it.pct = 0; paint(it);
+    let n = 1, path = it.path, status;
+    for (;;) {
+      status = await upload(it.stick, path, it.file, (p) => { it.pct = p; paint(it); });
+      if (status !== 409) break;
+      n++;
+      if (n > 9) break;
+      path = makePath(it.file.name, "-" + n);
+      if (!path) break;
+      it.pathEl.textContent = " \u2192 " + path;
+    }
+    if (status === 201) { it.state = "done"; it.path = path; batchOk = true; }
+    else { it.state = "error"; it.msg = status === 409 ? '\u201c' + it.file.name + '\u201d already on the stick' : sendError(status, it.stick.host); }
+    paint(it);
+  }
+  pumping = false;
+  if (batchOk) { $("note").classList.remove("hidden"); batchOk = false; }
+}
+
+/* ---- files dialog ---- */
+let dlgStick = null;
+async function openFiles(s) {
+  dlgStick = s;
+  $("filesTitle").textContent = "Files on " + stickName(s);
+  if (!$("filesDlg").open) $("filesDlg").showModal();
+  loadFiles();
+}
+function syncDel() {
+  const n = document.querySelectorAll("#filesBody input:checked").length;
+  $("delBtn").disabled = !n; $("delBtn").textContent = n ? "Delete selected (" + n + ")" : "Delete selected";
+  const all = document.querySelectorAll("#filesBody input");
+  $("selAll").checked = all.length > 0 && n === all.length;
+}
+async function loadFiles() {
+  const s = dlgStick, body = $("filesBody");
+  $("filesMsg").className = "muted"; $("filesMsg").textContent = "Loading\u2026";
+  body.textContent = ""; $("filesInfo").textContent = ""; syncDel();
+  try {
+    const d = await getFiles(s.host, s.code);
+    if (s !== dlgStick) return;
+    const r = rt(s.id); r.total = d.total; r.free = d.free; renderSticks();
+    $("filesInfo").textContent = fmt(d.free) + " free of " + fmt(d.total);
+    for (const f of [...d.files].sort((a, b) => a.path.localeCompare(b.path))) {
+      body.append(h("tr", {}, h("td", {}, h("input", { type: "checkbox", value: f.path, "aria-label": "Select " + f.path, onchange: syncDel })), h("td", { class: "path" }, f.path), h("td", { class: "num" }, fmt(f.size))));
+    }
+    $("filesMsg").textContent = d.files.length ? (d.truncated ? "List is truncated; only the first files are shown." : "") : "No files on the stick.";
+    syncDel();
+  } catch (e) {
+    $("filesMsg").className = "err";
+    $("filesMsg").textContent = e.name === "AbortError" || e instanceof TypeError ? unreachable(s.host) : e.message;
+  }
+}
+async function deleteSelected() {
+  const paths = [...document.querySelectorAll("#filesBody input:checked")].map((i) => i.value);
+  if (!paths.length || !confirm("Delete " + paths.length + " file(s) from the stick? This cannot be undone.")) return;
+  $("delBtn").disabled = true;
+  let failed = "";
+  for (const p of paths) {
+    $("filesMsg").className = "muted"; $("filesMsg").textContent = "Deleting " + p + "\u2026";
+    try {
+      const r = await fetchT(base(dlgStick.host) + "/files?path=" + encodeURIComponent(p), { method: "DELETE", headers: { "X-Access-Code": dlgStick.code } }, 15000);
+      if (r.status !== 204 && r.status !== 404) { failed = r.status === 401 ? "Wrong access code" : r.status === 503 ? "The stick is busy. Try again." : "The stick refused to delete " + p + " (" + r.status + ")"; break; }
+    } catch { failed = unreachable(dlgStick.host); break; }
+  }
+  await loadFiles();
+  if (failed) { $("filesMsg").className = "err"; $("filesMsg").textContent = failed; }
+}
+
+/* ---- wiring ---- */
+$("addBtn").onclick = openAdd;
+$("filesClose").onclick = () => $("filesDlg").close();
+$("filesDlg").addEventListener("close", () => { dlgStick = null; });
+$("reloadBtn").onclick = loadFiles;
+$("delBtn").onclick = deleteSelected;
+$("selAll").onchange = (e) => { document.querySelectorAll("#filesBody input").forEach((i) => { i.checked = e.target.checked; }); syncDel(); };
+$("target").onchange = (e) => localStorage.setItem(LAST, e.target.value);
+const drop = $("drop");
+drop.onclick = () => $("picker").click();
+drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("picker").click(); } };
+$("picker").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
+for (const ev of ["dragenter", "dragover"]) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); });
+for (const ev of ["dragleave", "drop"]) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); });
+drop.addEventListener("drop", (e) => addFiles([...e.dataTransfer.files]));
+for (const ev of ["dragover", "drop"]) window.addEventListener(ev, (e) => e.preventDefault());
+
+renderAll();
+sticks.forEach(refresh);
+</script>
+</body>
+</html>

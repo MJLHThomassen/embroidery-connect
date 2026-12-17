@@ -187,8 +187,22 @@ static const char *code_message(int code)
     }
 }
 
+// httpd_resp_set_hdr keeps the pointer, not a copy, and the server handles one request at a time,
+// so a single buffer outlives the response it is attached to.
+static char s_origin[128];
+
+static void add_cors(httpd_req_t *req)
+{
+    if (httpd_req_get_hdr_value_str(req, "Origin", s_origin, sizeof(s_origin)) != ESP_OK) {
+        strcpy(s_origin, "*");
+    }
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", s_origin);
+    httpd_resp_set_hdr(req, "Vary", "Origin");
+}
+
 static esp_err_t send_json(httpd_req_t *req, const char *status, const char *body)
 {
+    add_cors(req);
     httpd_resp_set_status(req, status);
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
@@ -212,6 +226,23 @@ static esp_err_t reject_and_close(httpd_req_t *req, const char *status, const ch
 
 static esp_err_t send_no_content(httpd_req_t *req)
 {
+    add_cors(req);
+    httpd_resp_set_status(req, "204 No Content");
+    return httpd_resp_send(req, NULL, 0);
+}
+
+static esp_err_t preflight_handler(httpd_req_t *req)
+{
+    add_cors(req);
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "X-Access-Code, Content-Type");
+    httpd_resp_set_hdr(req, "Access-Control-Max-Age", "600");
+    char pna[8];
+    // Chrome asks permission to reach a private address from a page served elsewhere.
+    if (httpd_req_get_hdr_value_str(req, "Access-Control-Request-Private-Network", pna, sizeof(pna)) == ESP_OK &&
+        strcasecmp(pna, "true") == 0) {
+        httpd_resp_set_hdr(req, "Access-Control-Allow-Private-Network", "true");
+    }
     httpd_resp_set_status(req, "204 No Content");
     return httpd_resp_send(req, NULL, 0);
 }
@@ -983,6 +1014,8 @@ esp_err_t http_api_start(void)
         {.uri = "/api/rescan",      .method = HTTP_POST,   .handler = rescan_handler},
         {.uri = "/api/format",      .method = HTTP_POST,   .handler = format_handler},
         {.uri = "/api/forget-wifi", .method = HTTP_POST,   .handler = forget_wifi_handler},
+        {.uri = "/api/*",           .method = HTTP_OPTIONS, .handler = preflight_handler},
+        {.uri = "/files",           .method = HTTP_OPTIONS, .handler = preflight_handler},
     };
     for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
         err = httpd_register_uri_handler(server, &routes[i]);

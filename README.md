@@ -25,6 +25,7 @@ Plug the board into the machine's USB port and it shows up as an ordinary flash 
 - [Setup](#setup)
 - [Access code and pairing](#access-code-and-pairing)
 - [Connect it to ZigZag Studio](#connect-it-to-zigzag-studio)
+- [Manager page](#manager-page)
 - [Status light](#status-light)
 - [Reliability](#reliability)
 - [HTTP API](#http-api)
@@ -198,6 +199,19 @@ ZigZag Studio's "local connection" sends designs straight to the stick over your
 
    <img src="docs/zigzag/08-settings.png" width="420" alt="Local sticks in Settings">
 
+## Manager page
+
+[`tools/manager.html`](tools/manager.html) is a single self-contained page for managing one or more sticks from your computer or phone, without ZigZag Studio. Download the file and double-click it. It needs no install and no internet.
+
+- Add sticks by address, then pair by pressing the stick's button once (or type the access code).
+- Drop designs onto a stick. `.jef` files go to `EMB/Embf/`, others to the root, and an existing name gets a `-2`, `-3`... suffix.
+- List the files on a stick and delete the ones you select.
+- Check which sticks are online and whether a machine is connected.
+
+The stick answers cross-origin requests (CORS) so a page opened from disk can reach it. That has one consequence: while the 2-minute pairing window is open, any web page you have open can read the access code from `/api/status`. The window only opens after a physical press of the BOOT button and closes after 2 minutes or the first use of the code.
+
+Hosting the page on an HTTPS site won't work, because browsers block HTTPS pages from reaching plain-HTTP devices on your network. Open it from disk. Your browser may ask permission to access devices on your local network; allow it.
+
 ## Status light
 
 One RGB light, so each state has its own colour and pattern. When several apply, the first row that matches wins.
@@ -234,6 +248,8 @@ The flashes wait until writing and the USB reconnect are over, so they appear on
 ## HTTP API
 
 Routes that need the access code expect it in the `X-Access-Code` header and answer `401` without it.
+
+Responses carry CORS headers (`Access-Control-Allow-Origin` echoes the request's `Origin`), and `/api/*` and `/files` answer `OPTIONS` preflights with `204`, including Chrome's private-network preflight. This lets a page from another origin, such as [the manager page](#manager-page) opened from disk, call the API.
 
 | Route | Auth | Purpose | Main responses |
 | --- | --- | --- | --- |
