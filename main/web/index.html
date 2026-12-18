@@ -101,6 +101,29 @@ header h1 {
   text-overflow: ellipsis;
 }
 
+/* "· sewing-room" after the title: which device this page belongs to. */
+.header-host {
+  color: #a8a29e;
+  font-weight: 500;
+}
+
+.header-host:not(:empty)::before {
+  content: " · ";
+}
+
+/* On phones the device's own name is the useful part of the title. */
+@media (max-width: 599px) {
+  #deviceName:has(+ .header-host:not(:empty)) {
+    display: none;
+  }
+  .header-host {
+    color: inherit;
+  }
+  .header-host::before {
+    display: none;
+  }
+}
+
 .logo {
   flex: none;
   width: 32px;
@@ -175,6 +198,96 @@ header h1 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* "sewing-room.local" with a pencil button to rename the device. */
+.hostname-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hostname-line small {
+  min-width: 0;
+}
+
+button.icon-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+}
+
+button.icon-button:hover {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+/* The "Rename device" dialog. */
+dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+}
+
+dialog::backdrop {
+  background: rgba(28, 25, 23, 0.45);
+}
+
+dialog h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+
+dialog p {
+  margin: 0 0 14px;
+}
+
+.name-field {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.name-field:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.name-field input {
+  border: 0;
+  outline: none;
+  background: none;
+}
+
+.name-field span {
+  padding-right: 12px;
+  color: var(--text-muted);
+}
+
+.dialog-message {
+  min-height: 18px;
+  margin: 6px 0 10px;
+  font-size: 13px;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* "28.1 GB free" on the left, "of 28.9 GB" on the right; wraps on phones. */
@@ -835,7 +948,7 @@ footer .spacer {
 <div class="app">
 <header>
   <div class="logo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 20 18 6m0 0 2-2m-2 2-1-1m1 1 1 1M7 13c3-1 6 2 9-1"/></svg></div>
-  <h1 id="deviceName">Embroidery Connect</h1>
+  <h1><span id="deviceName">Embroidery Connect</span><span class="header-host" id="headerHost"></span></h1>
   <button class="theme-toggle" id="themeButton" aria-label="Theme"></button>
   <span class="status-pill"><i class="status-dot" id="statusDot"></i><span id="statusText">Connecting…</span></span>
 </header>
@@ -843,9 +956,24 @@ footer .spacer {
 <div class="stats">
   <div class="stat"><small>Storage space</small><b id="storageUsed">–</b><div class="bar"><i id="storageBar"></i></div><small class="bar-labels"><span id="storageFree"></span><span id="storageTotal"></span></small></div>
   <div class="stat"><small>Storage</small><b id="storageType">–</b><small id="storageInfo"></small></div>
-  <div class="stat"><small>Address</small><b id="address">–</b><small id="hostname"></small></div>
+  <div class="stat"><small>Address</small><b id="address">–</b>
+    <div class="hostname-line"><small id="hostname"></small>
+      <button class="icon-button" id="renameButton" title="Rename device" aria-label="Rename device"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></div></div>
   <div class="stat"><small>Uptime</small><b id="uptime">–</b><small id="lastStart"></small></div>
 </div>
+
+<dialog id="renameDialog" aria-labelledby="renameTitle">
+  <form id="renameForm" method="dialog">
+    <h2 id="renameTitle">Rename device</h2>
+    <p class="muted">Give each device its own name, for example after its machine, so you can tell them apart. Use lowercase letters, numbers and dashes.</p>
+    <label class="name-field"><input id="hostnameInput" maxlength="63" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Device name"><span>.local</span></label>
+    <div class="dialog-message muted" id="renameMessage"></div>
+    <div class="dialog-buttons">
+      <button type="button" class="secondary" id="renameCancel">Cancel</button>
+      <button id="renameSave">Save</button>
+    </div>
+  </form>
+</dialog>
 
 <div class="main">
   <section class="column">
@@ -910,6 +1038,16 @@ const byId = (id) => document.getElementById(id);
 
 const CODE_KEY = "ec-code";
 const getAccessCode = () => localStorage.getItem(CODE_KEY) || "";
+
+// After a rename the page moves to the new name.local, which has its own storage, so the
+// access code comes along in the address (#code=...) and is stored again here.
+(function takeCodeFromAddress() {
+  const match = location.hash.match(/^#code=(\d{8})$/);
+  if (match) {
+    localStorage.setItem(CODE_KEY, match[1]);
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+})();
 
 /** Turns a byte count into "512 B", "3.4 KB", "12.8 MB" or "28.13 GB". */
 function formatBytes(bytes) {
@@ -1252,6 +1390,8 @@ function showCode(visible) {
   byId("codeDisplay").classList.toggle("hidden", !code || !visible);
 }
 
+let currentHostname = "";
+
 /** Fills in the header pill and the stat cards. */
 async function loadStatus() {
   try {
@@ -1264,7 +1404,10 @@ async function loadStatus() {
     byId("storageType").textContent = s.storage;
     byId("storageInfo").textContent = (s.fs || "") + " · " + s.board;
     byId("address").textContent = s.ip || "–";
+    currentHostname = s.hostname;
     byId("hostname").textContent = s.hostname + ".local";
+    byId("headerHost").textContent = s.hostname;
+    document.title = s.hostname + " · Embroidery Connect";
     byId("uptime").textContent = formatUptime(s.uptime);
     byId("lastStart").textContent = "Last start: " + s.reset;
     byId("formatWarning").classList.toggle("hidden", !s.formatRecommended);
@@ -1561,6 +1704,74 @@ byId("selectAllBox").onchange = function () {
 };
 byId("clearSelectionButton").onclick = clearChecked;
 byId("deleteSelectedButton").onclick = () => deleteFiles([...checkedPaths]);
+
+// =====================================================================
+// Renaming the device
+// =====================================================================
+
+const renameDialog = byId("renameDialog");
+const hostnameInput = byId("hostnameInput");
+
+/** Turns what was typed into a valid hostname: "Brother PE800" becomes "brother-pe800". */
+function toHostname(text) {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 63);
+}
+
+function updateRenameMessage() {
+  const name = toHostname(hostnameInput.value);
+  const message = byId("renameMessage");
+  message.className = "dialog-message muted";
+  message.textContent = name ? "The page will be at http://" + name + ".local" : "Type a name.";
+  byId("renameSave").disabled = !name || name === currentHostname;
+}
+
+byId("renameButton").onclick = () => {
+  hostnameInput.value = currentHostname;
+  updateRenameMessage();
+  renameDialog.showModal();
+  hostnameInput.select();
+};
+byId("renameCancel").onclick = () => renameDialog.close();
+hostnameInput.oninput = updateRenameMessage;
+
+byId("renameForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const name = toHostname(hostnameInput.value);
+  const message = byId("renameMessage");
+  byId("renameSave").disabled = true;
+  try {
+    const response = await api("/api/hostname?name=" + encodeURIComponent(name), { method: "POST" });
+    if (!response.ok) {
+      message.className = "dialog-message text-error";
+      message.textContent = await errorText(response);
+      byId("renameSave").disabled = false;
+      return;
+    }
+    const previous = currentHostname;
+    currentHostname = (await response.json()).hostname;
+    // Opened through the old name.local: that name stops working, so move to the new one.
+    if (location.hostname === previous + ".local") {
+      message.className = "dialog-message text-success";
+      message.textContent = "Saved. Moving to " + currentHostname + ".local…";
+      const code = getAccessCode();
+      setTimeout(() => {
+        location.href = "http://" + currentHostname + ".local/" + (code ? "#code=" + code : "");
+      }, 1200);
+      return;
+    }
+    renameDialog.close();
+    loadStatus();
+  } catch (error) {
+    message.className = "dialog-message text-error";
+    message.textContent = "No connection to the device.";
+    byId("renameSave").disabled = false;
+  }
+};
 
 // Keyboard: Ctrl+A (Cmd+A on a Mac) checks every design, Escape clears.
 // Text boxes keep their normal Ctrl+A.

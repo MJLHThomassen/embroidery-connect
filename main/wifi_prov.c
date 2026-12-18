@@ -23,6 +23,8 @@
 static const char *TAG = "wifi_prov";
 
 #define NVS_NS "wifi"
+#define HOSTNAME_KEY "hostname"
+#define HOSTNAME_MAX 63
 #define SSID_MAX 32
 #define PASS_MAX 64
 #define SCAN_MAX 20
@@ -39,6 +41,7 @@ static bool s_have_creds;
 static volatile bool s_scanning;
 static volatile uint8_t s_last_reason;
 static bool s_mdns_ready;
+static char s_hostname[HOSTNAME_MAX + 1] = CONFIG_EC_HOSTNAME;
 static SemaphoreHandle_t s_lock;
 static esp_netif_t *s_sta_netif;
 
@@ -207,7 +210,7 @@ static void go_online(void)
     }
     if (!s_mdns_ready) {
         if (mdns_init() == ESP_OK) {
-            mdns_hostname_set(CONFIG_EC_HOSTNAME);
+            mdns_hostname_set(s_hostname);
             mdns_instance_name_set(CONFIG_EC_DISPLAY_NAME);
             mdns_service_add(NULL, "_http", "_tcp", 80, NULL, 0);
             s_mdns_ready = true;
@@ -298,6 +301,75 @@ static bool load_credentials(wifi_config_t *cfg)
     return ok;
 }
 
+static bool hostname_is_valid(const char *s)
+{
+    size_t n = strlen(s);
+    if (n == 0 || n > HOSTNAME_MAX || s[0] == '-' || s[n - 1] == '-') {
+        return false;
+    }
+    for (size_t i = 0; i < n; i++) {
+        char c = s[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void load_hostname(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) {
+        return;
+    }
+    char name[HOSTNAME_MAX + 1];
+    size_t len = sizeof(name);
+    if (nvs_get_str(h, HOSTNAME_KEY, name, &len) == ESP_OK && hostname_is_valid(name)) {
+        strcpy(s_hostname, name);
+    }
+    nvs_close(h);
+}
+
+const char *wifi_prov_hostname(void)
+{
+    return s_hostname;
+}
+
+esp_err_t wifi_prov_set_hostname(const char *name)
+{
+    const char *next = name[0] ? name : CONFIG_EC_HOSTNAME;
+    if (!hostname_is_valid(next)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = name[0] ? nvs_set_str(h, HOSTNAME_KEY, name) : nvs_erase_key(h, HOSTNAME_KEY);
+    if (err == ESP_ERR_NVS_NOT_FOUND) {
+        err = ESP_OK; // resetting a hostname that was never changed
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    strcpy(s_hostname, next);
+    if (s_mdns_ready) {
+        mdns_hostname_set(s_hostname);
+    }
+    // Used for DHCP from the next (re)connection.
+    esp_netif_set_hostname(s_sta_netif, s_hostname);
+    xSemaphoreGive(s_lock);
+    ESP_LOGI(TAG, "hostname is now %s", s_hostname);
+    return ESP_OK;
+}
+
 esp_err_t wifi_prov_start(void)
 {
     s_lock = xSemaphoreCreateMutex();
@@ -311,6 +383,8 @@ esp_err_t wifi_prov_start(void)
         return err;
     }
     s_sta_netif = esp_netif_create_default_wifi_sta();
+    load_hostname();
+    esp_netif_set_hostname(s_sta_netif, s_hostname);
     esp_netif_create_default_wifi_ap();
 
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
@@ -376,7 +450,7 @@ const char *wifi_prov_last_error(void)
     case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
         return "the network's security mode isn't supported (try WPA2 or WPA2/WPA3)";
     case WIFI_REASON_AUTH_FAIL:
-        return "the access point refused the stick";
+        return "the access point refused the device";
     default:
         return "couldn't join";
     }
@@ -669,19 +743,21 @@ static esp_err_t save_handler(httpd_req_t *req)
                              "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                              "<title>Embroidery Connect setup</title></head>"
                              "<body style=\"font-family:sans-serif;max-width:32rem;margin:2rem auto;padding:0 1rem\">"
-                             "<h1>Saved</h1><p>Saved. The stick is restarting and joining <b>");
+                             "<h1>Saved</h1><p>Saved. The device is restarting and joining <b>");
     httpd_resp_sendstr_chunk(req, esc);
     const char *code = http_api_access_code();
     char grouped[16];
     snprintf(grouped, sizeof grouped, "%.4s %s", code, code + 4);
     httpd_resp_sendstr_chunk(req,
-                             "</b>; reconnect your phone to your normal Wi-Fi and open "
-                             "<b>http://" CONFIG_EC_HOSTNAME ".local</b></p>"
+                             "</b>; reconnect your phone to your normal Wi-Fi and open <b>http://");
+    httpd_resp_sendstr_chunk(req, s_hostname);
+    httpd_resp_sendstr_chunk(req,
+                             ".local</b></p>"
                              "<p style=\"font:700 2rem/1.2 ui-monospace,monospace;letter-spacing:.1em;margin:1.5rem 0 .5rem\">");
     httpd_resp_sendstr_chunk(req, grouped);
     httpd_resp_sendstr_chunk(req,
                              "</p><p>Note this code. You'll need it to send designs. Lost it? "
-                             "Press the button on the stick once while it's on your Wi-Fi.</p></body></html>");
+                             "Press the button on the device once while it's on your Wi-Fi.</p></body></html>");
     esp_err_t sent = httpd_resp_sendstr_chunk(req, NULL);
 
     xTaskCreate(restart_task, "prov_restart", 2048, NULL, 5, NULL);

@@ -39,7 +39,7 @@ Plug the board into the machine's USB port and it shows up as an ordinary flash 
 ## What it does
 
 - 💾 **Looks like a normal USB drive.** No special support is needed on the machine.
-- 📶 **Sends over Wi-Fi.** A small HTTP API protected by an access code, reachable at `embroidery-connect.local`.
+- 📶 **Sends over Wi-Fi.** A small HTTP API protected by an access code, reachable at `embroidery-connect.local`, or a name of your choice when you have several (rename it from the Address card on its page).
 - 🛡️ **Safe writes.** Each file is received completely into RAM, written, read back and verified before the machine gets the drive back.
 - 🔄 **The machine always sees new files.** After a change the stick replugs itself so the machine rescans.
 - 📱 **Easy setup.** A captive-portal Wi-Fi network (**Embroidery Connect Setup**) walks you through joining your network.
@@ -275,6 +275,7 @@ Responses carry CORS headers (`Access-Control-Allow-Origin` echoes the request's
 | `POST /api/rescan` | yes | Make the machine rescan (USB reconnect) | 204, 401, 503 |
 | `POST /api/format?confirm=yes` | yes | Erase and re-create the internal drive (not for a TF card) | 200, 400, 401 |
 | `POST /api/forget-wifi` | yes | Forget Wi-Fi and restart into setup | 202, 401 |
+| `POST /api/hostname?name=` | yes | Rename the device (`<name>.local`); an empty name restores the default. Kept across restarts and Forget Wi-Fi | 200, 400, 401 |
 
 `GET /api/status` returns `board`, `storage`, `storageOk`, `fs` (`FAT12`, `FAT16`, `FAT32`, `exFAT` or `unknown`), `formatRecommended` (`true` when the internal drive is FAT12), `ip`, `name`, `hostname`, `usbHost`, `busy` (the drive is away from the machine, including the short wait and reconnect after a change), `uptime` (seconds), `reset` (why the stick last started: `power-on`, `brownout`, `panic`, `watchdog`, `software` or `other`), `net` (`setup`, `connecting` or `online`) and `pairing` (`true` while the pairing window is open). `code` is included only while `pairing` is `true` or the setup network is up. `wifiError` appears after a failed join.
 

@@ -15,6 +15,13 @@ esp_err_t wifi_prov_start(void);
 net_state_t wifi_prov_state(void);
 void wifi_prov_ip(char *buf, size_t len);
 void wifi_prov_forget_and_restart(void);
+// The device's hostname (reachable as <hostname>.local). Defaults to CONFIG_EC_HOSTNAME and can
+// be changed at runtime; the choice is kept in NVS and survives forgetting Wi-Fi.
+const char *wifi_prov_hostname(void);
+// Validates, stores and applies a new hostname: mDNS answers to it at once, DHCP uses it from the
+// next connection. An empty name goes back to the default. Returns ESP_ERR_INVALID_ARG when the
+// name is not a valid hostname (1-63 of a-z, 0-9 and '-', not starting or ending with '-').
+esp_err_t wifi_prov_set_hostname(const char *name);
 // Why the last attempt to join the saved network failed, in words, or NULL.
 const char *wifi_prov_last_error(void);
 
