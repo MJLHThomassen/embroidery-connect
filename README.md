@@ -1,5 +1,10 @@
 <div align="center">
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg">
+  <img src="docs/logo/logo-light.svg" alt="Embroidery Connect logo" width="96">
+</picture>
+
 # Embroidery Connect
 
 **A Wi-Fi USB stick for embroidery machines, on a cheap ESP32-S3 board.**
