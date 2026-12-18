@@ -112,7 +112,7 @@ footer .sp{flex:1}
   </section>
 
   <aside class="panel" id="side">
-    <div class="pv"><canvas id="big" width="800" height="800"></canvas><span class="mut" id="pvMsg">Pick a design to preview it</span></div>
+    <div class="pv"><canvas id="big"></canvas><span class="mut" id="pvMsg">Pick a design to preview it</span></div>
     <div class="info">
       <div class="flex"><h3 id="dName">No design selected</h3><div class="sw" id="dSw"></div></div>
       <div class="facts"><div><small>Size</small><b id="dSize">–</b></div><div><small>Stitches</small><b id="dSt">–</b></div><div><small>Colors</small><b id="dCol">–</b></div></div>
@@ -227,15 +227,18 @@ function loadFiles(){if(!code()){login();return Promise.resolve()}
       files=d.files.sort(function(a,b){return a.path.localeCompare(b.path)});qd=[];
       if(cur&&!files.some(function(f){return f.path==cur.path}))clearSel();
       render();$("count").textContent="· "+files.length+(d.truncated?"+":"")})}).catch(function(){$("files").innerHTML='<div class="empty err">Stick unreachable.</div>'})}
+/* The preview canvas matches its on-screen size, so designs keep their proportions. */
+var bigO=null;function drawBig(){var c=$("big"),r=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=r.width*k;c.height=r.height*k;if(bigO)draw(c,bigO)}
+addEventListener("resize",drawBig);
 function clearSel(){cur=null;$("dName").textContent="No design selected";$("dSize").textContent=$("dSt").textContent=$("dCol").textContent="–";$("dSw").textContent="";
-  $("big").getContext("2d").clearRect(0,0,800,800);$("pvMsg").textContent="Pick a design to preview it";$("pvMsg").classList.remove("hidden");$("dDl").classList.add("off");$("dDel").disabled=true}
+  bigO=null;drawBig();$("pvMsg").textContent="Pick a design to preview it";$("pvMsg").classList.remove("hidden");$("dDl").classList.add("off");$("dDel").disabled=true}
 function select(f,row){cur=f;[].forEach.call(document.querySelectorAll(".row.on"),function(r){r.classList.remove("on")});if(row)row.classList.add("on");
   $("dName").textContent=f.path.split("/").pop();$("dSize").textContent=$("dSt").textContent=$("dCol").textContent="…";$("dSw").textContent="";
-  $("big").getContext("2d").clearRect(0,0,800,800);$("pvMsg").textContent="Loading…";$("pvMsg").classList.remove("hidden");$("dDl").classList.add("off");$("dDel").disabled=false;
+  bigO=null;drawBig();$("pvMsg").textContent="Loading…";$("pvMsg").classList.remove("hidden");$("dDl").classList.add("off");$("dDel").disabled=false;
   if(innerWidth<900)$("side").scrollIntoView({behavior:"smooth"});
   getDesign(f).then(function(d){if(cur!==f)return;$("dDl").href=URL.createObjectURL(new Blob([d.buf]));$("dDl").download=f.path.split("/").pop();$("dDl").classList.remove("off");
     if(!d.o){$("pvMsg").textContent="No preview for this format";$("dSize").textContent=$("dSt").textContent=$("dCol").textContent="–";return}
-    $("pvMsg").classList.add("hidden");draw($("big"),d.o);$("dSize").textContent=(d.o.w/10).toFixed(0)+" × "+(d.o.h/10).toFixed(0)+" mm";$("dSt").textContent=d.o.n.toLocaleString();$("dCol").textContent=d.o.b.length;
+    $("pvMsg").classList.add("hidden");bigO=d.o;drawBig();$("dSize").textContent=(d.o.w/10).toFixed(0)+" × "+(d.o.h/10).toFixed(0)+" mm";$("dSt").textContent=d.o.n.toLocaleString();$("dCol").textContent=d.o.b.length;
     d.o.b.slice(0,12).forEach(function(b){var i=document.createElement("i");i.style.background=b.c;$("dSw").appendChild(i)})}).catch(function(){if(cur===f){$("pvMsg").textContent="Could not read the file";$("dSt").textContent="–"}})}
 $("dDel").onclick=function(){var f=cur;if(!f||!confirm("Delete "+f.path+"?"))return;
   api("/files?path="+encodeURIComponent(f.path),{method:"DELETE"}).then(function(r){if(r.ok){clearSel();return loadFiles()}return errText(r).then(function(m){alert("Delete failed: "+m)})})};
