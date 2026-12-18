@@ -30,6 +30,7 @@ header h1{margin:0;font-size:18px;flex:1;white-space:nowrap;overflow:hidden;text
 .drop{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;border:2px dashed var(--mut);border-radius:14px;padding:12px 14px;background:var(--card);transition:.15s}
 .drop.on{border-color:var(--acc);background:var(--sel)}
 .drop>.mut{flex:1}.to{display:flex;align-items:center;gap:8px}
+@media(pointer:coarse){.drop{border:1px solid var(--line)}.drop>.mut{display:none}#up{flex:1;justify-content:center}.to{flex:1}.to select{flex:1;max-width:none}}
 select{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;max-width:260px}
 .queue{list-style:none;margin:0;padding:0;flex:none;max-height:30%;overflow-y:auto}
 .queue li{display:flex;align-items:center;gap:10px;padding:4px 0;font-size:14px}
