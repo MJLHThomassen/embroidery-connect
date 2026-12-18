@@ -21,6 +21,7 @@ header h1{margin:0;font-size:18px;flex:1;white-space:nowrap;overflow:hidden;text
 .stat b{display:block;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat small,.mut{color:var(--mut);font-size:13px}
 .stat small{font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.split{display:flex!important;justify-content:space-between;margin-top:4px}
 .bar{height:6px;border-radius:3px;background:var(--soft);margin-top:6px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;min-width:6px;border-radius:3px;background:var(--acc);transition:width .4s}
 .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;padding:0 24px 16px}
@@ -81,7 +82,7 @@ footer .sp{flex:1}
 </header>
 
 <div class="stats">
-  <div class="stat"><small>Free space</small><b id="free">–</b><div class="bar"><i id="used"></i></div></div>
+  <div class="stat"><small>Storage space</small><b id="usedT">–</b><div class="bar"><i id="used"></i></div><small class="split"><span id="free"></span><span id="tot"></span></small></div>
   <div class="stat"><small>Storage</small><b id="sto">–</b><small id="fs"></small></div>
   <div class="stat"><small>Address</small><b id="ip">–</b><small id="host"></small></div>
   <div class="stat"><small>Uptime</small><b id="up">–</b><small id="rst"></small></div>
@@ -219,7 +220,7 @@ function render(){var q=$("q").value.toLowerCase(),g=$("files"),n=0;g.textConten
   if(!n){var e=document.createElement("div");e.className="empty mut";e.id="listMsg";e.textContent=files.length?"No designs match.":"No designs yet. Drop some above.";g.appendChild(e)}}
 function loadFiles(){if(!code()){login();return Promise.resolve()}
   return api("/api/files").then(function(r){if(!r.ok)return errText(r).then(function(m){$("files").innerHTML='<div class="empty err" id="listMsg"></div>';$("listMsg").textContent="Could not list files: "+m});
-    return r.json().then(function(d){$("free").textContent=fmt(d.free)+" free";$("used").style.width=(100-d.free/d.total*100)+"%";
+    return r.json().then(function(d){$("usedT").textContent=fmt(d.total-d.free)+" used";$("free").textContent=fmt(d.free)+" free";$("tot").textContent="of "+fmt(d.total);$("used").style.width=(100-d.free/d.total*100)+"%";
       files=d.files.sort(function(a,b){return a.path.localeCompare(b.path)});qd=[];
       if(cur&&!files.some(function(f){return f.path==cur.path}))clearSel();
       render();$("count").textContent="· "+files.length+(d.truncated?"+":"")})}).catch(function(){$("files").innerHTML='<div class="empty err">Stick unreachable.</div>'})}
