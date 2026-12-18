@@ -22,15 +22,15 @@ header h1{margin:0;font-size:18px;flex:1;white-space:nowrap;overflow:hidden;text
 .stat b{display:block;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat small,.mut{color:var(--mut);font-size:13px}
 .stat small{font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.split{display:flex!important;justify-content:space-between;margin-top:4px}
+.split{display:flex!important;flex-wrap:wrap;gap:0 8px;justify-content:space-between;margin-top:4px}
 .bar{height:6px;border-radius:3px;background:var(--soft);margin-top:6px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;min-width:6px;border-radius:3px;background:var(--acc);transition:width .4s}
 .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;padding:0 24px 16px}
 .col{min-height:0;display:flex;flex-direction:column;gap:10px}
-.drop{flex:none;display:flex;align-items:center;gap:12px;border:2px dashed var(--line);border-radius:12px;padding:10px 14px;background:var(--card);cursor:pointer;transition:.15s}
-.drop:hover,.drop.on{border-color:var(--acc);background:var(--sel)}
-.drop>span{flex:1}
-#folder{width:150px;padding:4px 10px;font-size:13px;border-radius:8px;background:var(--soft);border:1px solid transparent}
+.drop{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;border:2px dashed var(--mut);border-radius:14px;padding:12px 14px;background:var(--card);transition:.15s}
+.drop.on{border-color:var(--acc);background:var(--sel)}
+.drop>.mut{flex:1}.to{display:flex;align-items:center;gap:8px}
+select{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;max-width:260px}
 .queue{list-style:none;margin:0;padding:0;flex:none;max-height:30%;overflow-y:auto}
 .queue li{display:flex;align-items:center;gap:10px;padding:4px 0;font-size:14px}
 .queue canvas{width:32px;height:32px;border-radius:6px;background:var(--soft);flex:none}
@@ -72,7 +72,7 @@ footer .sp{flex:1}
 .hidden{display:none!important}
 /* Desktop: the app fills the window and never scrolls; only the design list does. */
 @media(min-width:900px) and (min-height:560px){html,body{height:100%;overflow:hidden}.app{height:100vh;min-height:0}}
-@media(max-width:899px),(max-height:559px){.main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.list{max-height:none;overflow:visible}.pv{min-height:0;aspect-ratio:1}header .pill span{display:none}#q{max-width:140px!important}.drop #folder{display:none}}
+@media(max-width:899px),(max-height:559px){.main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.list{max-height:none;overflow:visible}.pv{min-height:0;aspect-ratio:1}header .pill span{display:none}#q{max-width:140px!important}}
 </style>
 </head>
 <body>
@@ -98,12 +98,12 @@ footer .sp{flex:1}
       <div class="flex" style="margin-top:10px"><input id="codeIn" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8-digit code" aria-label="Access code"><button id="codeSave">Pair</button></div>
       <div id="codeMsg" class="err"></div>
     </div>
-    <label class="drop" id="drop" for="pick">
-      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--acc)"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"/></svg>
-      <span><b>Drop designs to send</b><span class="mut"> or click to choose</span></span>
-      <input id="folder" placeholder="folder (optional)" aria-label="Folder on the drive" autocapitalize="off" autocomplete="off">
+    <div class="drop" id="drop">
+      <button id="up"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"/></svg>Upload Design</button>
+      <span class="mut">or drop design files here</span>
+      <label class="to"><span class="mut">Send to</span><select id="folder"></select></label>
       <input id="pick" type="file" multiple class="hidden">
-    </label>
+    </div>
     <ul class="queue" id="queue"></ul>
     <div class="head"><h2>Designs on the stick <span class="mut" id="count"></span></h2>
       <input id="q" placeholder="Search designs" aria-label="Search designs" style="max-width:200px">
@@ -224,7 +224,7 @@ function render(){var q=$("q").value.toLowerCase(),g=$("files"),n=0;g.textConten
 function loadFiles(){if(!code()){login();return Promise.resolve()}
   return api("/api/files").then(function(r){if(!r.ok)return errText(r).then(function(m){$("files").innerHTML='<div class="empty err" id="listMsg"></div>';$("listMsg").textContent="Could not list files: "+m});
     return r.json().then(function(d){$("usedT").textContent=fmt(d.total-d.free)+" used";$("free").textContent=fmt(d.free)+" free";$("tot").textContent="of "+fmt(d.total);$("used").style.width=(100-d.free/d.total*100)+"%";
-      files=d.files.sort(function(a,b){return a.path.localeCompare(b.path)});qd=[];
+      files=d.files.sort(function(a,b){return a.path.localeCompare(b.path)});folders();qd=[];
       if(cur&&!files.some(function(f){return f.path==cur.path}))clearSel();
       render();$("count").textContent="· "+files.length+(d.truncated?"+":"")})}).catch(function(){$("files").innerHTML='<div class="empty err">Stick unreachable.</div>'})}
 /* The preview canvas matches its on-screen size, so designs keep their proportions. */
@@ -253,14 +253,24 @@ function send(file,path,rep,li,st){st.className="mut";st.textContent="Sending…
       if(r.status==409){var b=document.createElement("button");b.className="link";b.textContent="Replace";b.onclick=function(){b.remove();send(file,path,1,li,st).then(loadFiles)};li.appendChild(b)}})
   }).catch(function(){st.className="err";st.textContent="Connection lost"})}
 function upload(list){list=[].slice.call(list);if(!list.length)return;if(!code())return login();
-  var folder=$("folder").value.replace(/\\/g,"/").split("/").map(function(p){return p.trim()}).filter(Boolean).join("/"),ch=Promise.resolve();
+  var dest=$("folder").value,ch=Promise.resolve();
   $("queue").textContent="";
-  list.forEach(function(f){var p=folder?folder+"/"+f.name:f.name,li=document.createElement("li"),c=document.createElement("canvas"),n=document.createElement("span"),st=document.createElement("span");
+  list.forEach(function(f){var folder=dest=="auto"?(/\.jef$/i.test(f.name)?"EMB/Embf":""):dest,p=folder?folder+"/"+f.name:f.name,li=document.createElement("li"),c=document.createElement("canvas"),n=document.createElement("span"),st=document.createElement("span");
     c.width=c.height=64;n.className="n";n.textContent=p;li.append(c,n,st);$("queue").appendChild(li);
     f.arrayBuffer().then(function(b){var o=parse(f.name,b);if(o)draw(c,o)});
     ch=ch.then(function(){return send(f,p,0,li,st)})});
   ch.then(loadFiles)}
 $("pick").onchange=function(){upload(this.files);this.value=""};
+$("up").onclick=function(){$("pick").click()};
+/* Send to: Automatic, the top level, every folder already on the stick, or a new one. */
+var fsel=$("folder"),fcur="auto";
+function folders(){var seen={},o=[["auto","Automatic (.jef → EMB/Embf)"],["","Top level of the drive"]];
+  files.forEach(function(f){var d=f.path.split("/");d.pop();for(var i=1;i<=d.length;i++)seen[d.slice(0,i).join("/")]=1});
+  if(fcur&&fcur!="auto")seen[fcur]=1;
+  Object.keys(seen).sort().forEach(function(d){o.push([d,d])});o.push(["+","New folder…"]);
+  fsel.textContent="";o.forEach(function(x){fsel.add(new Option(x[1],x[0]))});fsel.value=fcur}
+fsel.onchange=function(){if(fsel.value=="+"){var n=(prompt("New folder name (use / for subfolders)")||"").replace(/\\/g,"/").split("/").map(function(p){return p.trim()}).filter(Boolean).join("/");if(n)fcur=n}else fcur=fsel.value;folders()};
+folders();
 var dz=$("drop");
 dz.ondragover=function(e){e.preventDefault();dz.classList.add("on")};
 dz.ondragleave=function(){dz.classList.remove("on")};
