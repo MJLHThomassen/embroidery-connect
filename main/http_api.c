@@ -903,6 +903,30 @@ static esp_err_t rescan_handler(httpd_req_t *req)
     return send_no_content(req);
 }
 
+// POST /api/hostname?name=<new name>: renames the device. An empty name restores the default.
+static esp_err_t hostname_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    char query[QUERY_BUF], name[64] = "";
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "name", name, sizeof(name)) != ESP_OK) {
+        return send_error(req, "400 Bad Request", "name required");
+    }
+    drain_body(req, 0);
+    esp_err_t err = wifi_prov_set_hostname(name);
+    if (err == ESP_ERR_INVALID_ARG) {
+        return send_error(req, "400 Bad Request", "use 1-63 of a-z, 0-9 and -, not starting or ending with -");
+    }
+    if (err != ESP_OK) {
+        return send_error(req, "500 Internal Server Error", "could not save the name");
+    }
+    char body[96];
+    snprintf(body, sizeof(body), "{\"hostname\":\"%s\"}", wifi_prov_hostname());
+    return send_json(req, "200 OK", body);
+}
+
 static bool confirmed(httpd_req_t *req)
 {
     char query[QUERY_BUF], val[8];
@@ -983,7 +1007,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     int n = snprintf(body, sizeof(body),
                      "{\"board\":\"%s\",\"storage\":\"%s\",\"ip\":\"%s\",\"name\":\"%s\",\"hostname\":\"%s\","
                      "\"usbHost\":%s,\"busy\":%s,\"storageOk\":%s,\"uptime\":%lld,\"reset\":\"%s\",\"net\":\"%s\"",
-                     BOARD_NAME, storage_backend_name(), ip, CONFIG_EC_DISPLAY_NAME, CONFIG_EC_HOSTNAME,
+                     BOARD_NAME, storage_backend_name(), ip, CONFIG_EC_DISPLAY_NAME, wifi_prov_hostname(),
                      storage_usb_host_connected() ? "true" : "false",
                      storage_is_local() ? "true" : "false",
                      storage_ok() ? "true" : "false",
@@ -1061,6 +1085,7 @@ esp_err_t http_api_start(void)
         {.uri = "/api/rescan",      .method = HTTP_POST,   .handler = rescan_handler},
         {.uri = "/api/format",      .method = HTTP_POST,   .handler = format_handler},
         {.uri = "/api/forget-wifi", .method = HTTP_POST,   .handler = forget_wifi_handler},
+        {.uri = "/api/hostname",    .method = HTTP_POST,   .handler = hostname_handler},
         {.uri = "/api/*",           .method = HTTP_OPTIONS, .handler = preflight_handler},
         {.uri = "/files",           .method = HTTP_OPTIONS, .handler = preflight_handler},
     };
