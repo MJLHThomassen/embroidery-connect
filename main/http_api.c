@@ -714,6 +714,51 @@ static esp_err_t delete_handler(httpd_req_t *req)
     return send_no_content(req);
 }
 
+// Reading only, so the drive goes straight back to the machine without a USB reconnect.
+static esp_err_t download_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    char rel[REL_MAX + 1];
+    if (!parse_query(req, rel, sizeof(rel), NULL)) {
+        return send_error(req, "400 Bad Request", "invalid path");
+    }
+    if (drive_take(false) != ESP_OK) {
+        return send_drive_unavailable(req);
+    }
+    char full[PATH_BUF];
+    snprintf(full, sizeof(full), "%s/%s", STORAGE_MOUNT, rel);
+    FILE *f = fopen(full, "rb");
+    if (!f) {
+        drive_give(false);
+        return send_error(req, "404 Not Found", "no such file");
+    }
+    char *buf = malloc(RECV_CHUNK);
+    if (!buf) {
+        fclose(f);
+        drive_give(false);
+        return send_error(req, "500 Internal Server Error", "out of memory");
+    }
+    add_cors(req);
+    httpd_resp_set_type(req, "application/octet-stream");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t err = ESP_OK;
+    size_t n;
+    while ((n = fread(buf, 1, RECV_CHUNK, f)) > 0) {
+        if ((err = httpd_resp_send_chunk(req, buf, (ssize_t)n)) != ESP_OK) {
+            break;
+        }
+    }
+    fclose(f);
+    free(buf);
+    drive_give(false);
+    if (err == ESP_OK) {
+        err = httpd_resp_send_chunk(req, NULL, 0);
+    }
+    return err;
+}
+
 static bool list_reserve(listing_t *l, size_t extra)
 {
     if (l->oom) {
@@ -1010,6 +1055,7 @@ esp_err_t http_api_start(void)
         {.uri = "/",                .method = HTTP_GET,    .handler = index_handler},
         {.uri = "/api/status",      .method = HTTP_GET,    .handler = status_handler},
         {.uri = "/api/files",       .method = HTTP_GET,    .handler = files_handler},
+        {.uri = "/files",           .method = HTTP_GET,    .handler = download_handler},
         {.uri = "/files",           .method = HTTP_POST,   .handler = upload_handler},
         {.uri = "/files",           .method = HTTP_DELETE, .handler = delete_handler},
         {.uri = "/api/rescan",      .method = HTTP_POST,   .handler = rescan_handler},

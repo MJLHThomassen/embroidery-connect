@@ -269,6 +269,7 @@ Responses carry CORS headers (`Access-Control-Allow-Origin` echoes the request's
 | --- | --- | --- | --- |
 | `GET /api/status` | no | Board, storage, network and reset info | 200 |
 | `GET /api/files` | yes | List files and free space (up to 500 entries, 3 levels deep) | 200, 500, 503 |
+| `GET /files?path=...` | yes | Download a file (used by the web page's design previews) | 200, 400, 401, 404, 503 |
 | `POST /files?path=...` | yes | Upload a file; add `&replace=1` to overwrite | 201, 400, 401, 408, 409, 411, 413, 503, 507, 500 |
 | `DELETE /files?path=...` | yes | Delete a file | 204, 400, 401, 404, 503, 500 |
 | `POST /api/rescan` | yes | Make the machine rescan (USB reconnect) | 204, 401, 503 |

@@ -4,313 +4,1927 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Embroidery Connect</title>
+<script>
+// Apply the saved theme before the page draws, so it never flashes the wrong one.
+let theme = localStorage.getItem("ec-theme") || "auto"; // "auto", "light" or "dark"
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme() {
+  const dark = theme === "dark" || (theme === "auto" && systemDark.matches);
+  document.documentElement.className = dark ? "dark" : "";
+}
+applyTheme();
+systemDark.onchange = applyTheme;
+</script>
 <style>
-  :root { color-scheme: light dark; --bg:#f5f5f7; --card:#fff; --fg:#1d1d1f; --muted:#6e6e73; --line:#d9d9de; --accent:#0a6cff; --bad:#c62828; --ok:#2e7d32; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#111214; --card:#1c1d21; --fg:#f2f2f4; --muted:#9a9aa2; --line:#33343a; --accent:#4c9aff; --bad:#ef6a6a; --ok:#6fcf74; } }
-  * { box-sizing: border-box; }
-  body { margin:0; font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--fg); }
-  main { max-width:640px; margin:0 auto; padding:12px; }
-  h1 { font-size:1.4rem; margin:8px 0 12px; }
-  h2 { font-size:1rem; margin:0 0 8px; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
-  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
-  button.secondary { background:transparent; color:var(--accent); }
-  button.danger { border-color:var(--bad); color:var(--bad); background:transparent; }
-  button:disabled { opacity:.5; cursor:default; }
-  input[type=text], input[type=password], input[type=file] { font:inherit; width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; margin:4px 0 8px; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  .muted { color:var(--muted); font-size:.9rem; }
-  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0; }
-  dt { color:var(--muted); }
-  dd { margin:0; word-break:break-all; }
-  ul { list-style:none; margin:0; padding:0; }
-  li { display:flex; gap:8px; align-items:center; justify-content:space-between; padding:8px 0; border-top:1px solid var(--line); }
-  li:first-child { border-top:0; }
-  li .name { word-break:break-all; flex:1; }
-  li .size { color:var(--muted); font-size:.85rem; white-space:nowrap; }
-  .ok { color:var(--ok); }
-  .err { color:var(--bad); }
-  .warn { color:#b45309; }
-  .hidden { display:none; }
+/* =====================================================================
+   Colors
+   Light theme by default; html.dark switches to the dark theme
+   (set by applyTheme() in the script above).
+   ===================================================================== */
+
+:root {
+  color-scheme: light;
+  --page: #fafaf9;            /* page background */
+  --surface: #fff;            /* cards, panels, list rows */
+  --surface-soft: #f5f5f4;    /* subtle fills: thumbnails, fact boxes */
+  --text: #1c1917;
+  --text-muted: #57534e;
+  --border: #e7e5e4;
+  --accent: #0f766e;          /* buttons, links, progress bar */
+  --on-accent: #fff;          /* text on accent-colored buttons */
+  --selected: #f0fdfa;        /* selected row, drop zone while dragging */
+  --header: #1c1917;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #b91c1c;
+  --on-danger: #fff;          /* text on red buttons */
+}
+
+html.dark {
+  color-scheme: dark;
+  --page: #0f0f0e;
+  --surface: #1a1918;
+  --surface-soft: #242220;
+  --text: #f5f5f4;
+  --text-muted: #a8a29e;
+  --border: #2c2a28;
+  --accent: #2dd4bf;
+  --on-accent: #042f2e;
+  --selected: #12302c;
+  --header: #000;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --on-danger: #450a0a;
+}
+
+/* =====================================================================
+   Page layout
+   ===================================================================== */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--page);
+  color: var(--text);
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ---------- Header ---------- */
+
+header {
+  flex: none;
+  height: 60px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--header);
+  color: #fafaf9;
+}
+
+header h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logo {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent);
+  display: grid;
+  place-items: center;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: #292524;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #a8a29e;
+}
+.status-dot.good    { background: #4ade80; }
+.status-dot.warning { background: #fbbf24; }
+.status-dot.error   { background: #f87171; }
+
+/* ---------- Stat cards ---------- */
+
+.stats {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px 24px;
+}
+
+.stat,
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.stat {
+  min-width: 0;
+  padding: 10px 14px;
+}
+
+.stat b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stat small,
+.muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.stat small {
+  display: block;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "28.1 GB free" on the left, "of 28.9 GB" on the right; wraps on phones. */
+.stat .bar-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.bar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--surface-soft);
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  min-width: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.4s;
+}
+
+/* ---------- Main area: design list on the left, preview on the right ---------- */
+
+.main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 20px;
+  padding: 0 24px 16px;
+}
+
+.column {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* =====================================================================
+   Sending designs
+   ===================================================================== */
+
+.drop-zone {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border: 2px dashed var(--text-muted);
+  border-radius: 14px;
+  background: var(--surface);
+  transition: 0.15s;
+}
+
+.drop-zone.dragging {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.drop-zone > .muted {
+  flex: 1;
+}
+
+.send-to {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Touch screens can't drag files: no drop hint, a full-width button instead. */
+@media (pointer: coarse) {
+  .drop-zone {
+    border: 1px solid var(--border);
+  }
+  .drop-zone > .muted {
+    display: none;
+  }
+  #uploadButton {
+    flex: 1;
+    justify-content: center;
+  }
+  .send-to {
+    flex: 1;
+  }
+  .send-to select {
+    flex: 1;
+    max-width: none;
+  }
+}
+
+select {
+  max-width: 260px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+/* Files being sent, each with a small preview and its status. */
+.upload-queue {
+  flex: none;
+  max-height: 30%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.upload-queue li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+
+.upload-queue canvas {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+}
+
+.upload-queue .name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* =====================================================================
+   Design list
+   ===================================================================== */
+
+.list-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.list-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+}
+
+#search {
+  max-width: 200px;
+}
+
+.design-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.design-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.design-row:hover {
+  background: var(--surface-soft);
+}
+
+.design-row.selected,
+.design-row.checked {
+  background: var(--selected);
+}
+
+/* Rows inside folders are indented 28px per level (--depth is set by the script). */
+.design-row,
+.folder-row {
+  position: relative;
+  padding-left: calc(14px + var(--depth, 0) * 28px);
+}
+
+.design-row:focus-visible,
+.folder-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* A thin guide line down the left of everything inside a folder. */
+.nested::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(14px + (var(--depth) - 1) * 28px + 7px);
+  border-left: 2px solid var(--border);
+}
+
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  padding-right: 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--page);
+  cursor: pointer;
+}
+
+.folder-row:hover {
+  background: var(--surface-soft);
+}
+
+.folder-row b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder-row .chevron {
+  flex: none;
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+
+.folder-row[aria-expanded="true"] .chevron {
+  transform: rotate(90deg);
+}
+
+.folder-row .folder-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+/* The trash button at the end of each design row. */
+button.row-delete {
+  flex: none;
+  display: grid;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+}
+
+button.row-delete:hover {
+  background: var(--surface);
+  color: var(--danger);
+}
+
+.design-list.selecting .row-delete {
+  display: none;
+}
+
+/*
+ * Each row has a checkbox for selecting several designs. It only shows when
+ * you hover the row, once anything is checked, or always on touch screens.
+ */
+input.row-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.design-list .row-check {
+  visibility: hidden;
+}
+
+.design-list.selecting .row-check,
+.design-row:hover .row-check,
+.folder-row:hover .row-check,
+.row-check:focus-visible {
+  visibility: visible;
+}
+
+@media (pointer: coarse) {
+  .design-list .row-check {
+    visibility: visible;
+  }
+}
+
+/* "[ ] 2 selected · Select all 9 · Delete 2 · ✕", shown in place of the header. */
+.list-header,
+.selection-bar {
+  min-height: 40px;
+}
+
+.selection-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px 0 15px; /* lines the checkbox up with the row checkboxes */
+  border-radius: 12px;
+  background: var(--selected);
+}
+
+.selection-bar .spacer {
+  flex: 1;
+}
+
+.selection-bar > * {
+  white-space: nowrap;
+}
+
+button.danger-filled {
+  padding: 6px 14px;
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+button.clear-selection {
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.thumb {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.thumb canvas,
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.design-row .name {
+  flex: 1;
+  min-width: 0;
+}
+
+.design-row .name b {
+  display: block;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-type {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font: 600 11px ui-monospace, monospace;
+}
+
+.empty-message {
+  padding: 24px;
+  text-align: center;
+}
+
+/* =====================================================================
+   Preview panel
+   ===================================================================== */
+
+aside {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.preview {
+  flex: 1;
+  min-height: 200px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--surface-soft);
+}
+
+.preview canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.design-info {
+  flex: none;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.design-info h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#downloadButton {
+  flex: 1;
+}
+
+/* One dot per thread color. */
+.swatches {
+  max-width: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.swatches i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+}
+
+/* Size, stitches and colors. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.facts div {
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.facts small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* =====================================================================
+   Buttons and inputs
+   ===================================================================== */
+
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* The sun/moon button in the header. */
+button.theme-toggle {
+  display: grid;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #fafaf9;
+}
+
+button.theme-toggle:hover {
+  background: #292524;
+}
+
+button.secondary {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+button.danger {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--danger);
+}
+
+button.link {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+button:disabled,
+.button.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+input {
+  width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* =====================================================================
+   Footer
+   ===================================================================== */
+
+footer {
+  flex: none;
+  min-height: 40px;
+  padding: 6px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+footer .spacer {
+  flex: 1;
+}
+
+.access-code {
+  color: var(--text);
+  font: 700 15px ui-monospace, monospace;
+  letter-spacing: 0.1em;
+}
+
+.pair-panel {
+  padding: 16px;
+}
+
+.pair-form {
+  margin-top: 10px;
+}
+
+/* =====================================================================
+   Status text and helpers
+   ===================================================================== */
+
+.text-success { color: var(--success); }
+.text-warning { color: var(--warning); }
+.text-error   { color: var(--danger); }
+
+.hidden {
+  display: none !important;
+}
+
+/* =====================================================================
+   Screen sizes
+   ===================================================================== */
+
+/* Desktop: the app fills the window and never scrolls; only the design list does. */
+@media (min-width: 900px) and (min-height: 560px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+  .app {
+    height: 100vh;
+    min-height: 0;
+  }
+}
+
+/* Phones and small windows: one column that scrolls as a whole. */
+@media (max-width: 899px), (max-height: 559px) {
+  .main {
+    grid-template-columns: 1fr;
+  }
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .design-list {
+    max-height: none;
+    overflow: visible;
+  }
+  .preview {
+    min-height: 0;
+    aspect-ratio: 1;
+  }
+  .status-pill span {
+    display: none;
+  }
+  .selection-bar {
+    gap: 8px;
+  }
+  /* Search gets its own full-width line under the heading. */
+  .list-header {
+    flex-wrap: wrap;
+  }
+  #search {
+    order: 1;
+    max-width: none;
+  }
+}
 </style>
 </head>
 <body>
-<main>
-  <h1>Embroidery Connect</h1>
+<div class="app">
+<header>
+  <div class="logo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 20 18 6m0 0 2-2m-2 2-1-1m1 1 1 1M7 13c3-1 6 2 9-1"/></svg></div>
+  <h1 id="deviceName">Embroidery Connect</h1>
+  <button class="theme-toggle" id="themeButton" aria-label="Theme"></button>
+  <span class="status-pill"><i class="status-dot" id="statusDot"></i><span id="statusText">Connecting…</span></span>
+</header>
 
-  <section id="login" class="hidden">
-    <h2>Access code</h2>
-    <p><b>Press the button on the stick once.</b> The code fills in by itself.</p>
-    <p class="muted">Or enter the 8-digit code by hand.</p>
-    <input id="codeInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8 digits">
-    <button id="codeSave">Save</button>
-    <div id="codeMsg" class="err"></div>
-  </section>
+<div class="stats">
+  <div class="stat"><small>Storage space</small><b id="storageUsed">–</b><div class="bar"><i id="storageBar"></i></div><small class="bar-labels"><span id="storageFree"></span><span id="storageTotal"></span></small></div>
+  <div class="stat"><small>Storage</small><b id="storageType">–</b><small id="storageInfo"></small></div>
+  <div class="stat"><small>Address</small><b id="address">–</b><small id="hostname"></small></div>
+  <div class="stat"><small>Uptime</small><b id="uptime">–</b><small id="lastStart"></small></div>
+</div>
 
-  <details id="codeBox" class="hidden">
-    <summary class="muted">Access code</summary>
-    <p>Use this code to connect ZigZag to the stick.</p>
-    <p id="codeShown" style="font:700 1.5rem ui-monospace,monospace;letter-spacing:.1em"></p>
-  </details>
-
-  <section>
-    <h2>Status</h2>
-    <dl>
-      <dt>Machine (USB)</dt><dd id="stUsb">...</dd>
-      <dt>Storage</dt><dd id="stStorage">...</dd>
-      <dt>File system</dt><dd id="stFs">...</dd>
-      <dt>Address</dt><dd id="stIp">...</dd>
-      <dt>Free space</dt><dd id="stFree">...</dd>
-      <dt>Uptime</dt><dd id="stUptime">...</dd>
-      <dt>Last restart</dt><dd id="stReset">...</dd>
-    </dl>
-  </section>
-
-  <section>
-    <h2>Upload designs</h2>
-    <label class="muted" for="folder">Folder on the drive (optional, e.g. EMB/Embf)</label>
-    <input id="folder" type="text" autocapitalize="off" autocomplete="off" placeholder="EMB/Embf">
-    <input id="pick" type="file" multiple accept=".pes,.jef,.dst,.exp,.vp3,.hus,.vip,.xxx,.sew,.pec,.pcs,.shv,.csd,.10o,.u01,.tbf,.phc,.dsb,.dsz,.zsk,.tap,.gnc,.emd,.pof,.edr">
-    <div class="row"><button id="upload">Upload</button></div>
-    <ul id="results"></ul>
-  </section>
-
-  <section>
-    <h2>Files</h2>
-    <p class="muted">Listing or changing files briefly removes the drive from the machine.</p>
-    <div class="row"><button id="refresh" class="secondary">Refresh</button></div>
-    <div id="listMsg" class="muted"></div>
-    <ul id="files"></ul>
-  </section>
-
-  <section>
-    <h2>Device</h2>
-    <div class="row">
-      <button id="rescan" class="secondary">Rescan drive</button>
-      <button id="forget" class="danger">Forget Wi-Fi</button>
-      <button id="format" class="danger hidden">Format drive</button>
+<div class="main">
+  <section class="column">
+    <div id="pairPanel" class="panel pair-panel hidden">
+      <b>Pair with this device.</b> <span class="muted">Press its button once and the code fills in by itself, or type it.</span>
+      <div class="inline pair-form"><input id="codeInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8-digit code" aria-label="Access code"><button id="pairButton">Pair</button></div>
+      <div id="pairMessage" class="text-error"></div>
     </div>
-    <div id="fmtWarn" class="warn hidden">This drive is formatted as FAT12, which some embroidery machines can't read (they show an empty list). Copy your designs off, then format it.</div>
-    <div id="devMsg" class="muted"></div>
+    <div class="drop-zone" id="dropZone">
+      <button id="uploadButton"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"/></svg>Upload Design</button>
+      <span class="muted">or drop design files here</span>
+      <label class="send-to"><span class="muted">Send to</span><select id="destination"></select></label>
+      <input id="filePicker" type="file" multiple class="hidden">
+    </div>
+    <ul class="upload-queue" id="uploadQueue"></ul>
+    <div class="list-header" id="listHeader"><h2>Stored Designs <span class="muted" id="designCount"></span></h2>
+      <input id="search" placeholder="Search designs" aria-label="Search designs">
+      <button class="secondary" id="refreshButton" aria-label="Refresh" title="Refresh">↻</button></div>
+    <!-- Replaces the header above while any design is checked. -->
+    <div class="selection-bar hidden" id="selectionBar">
+      <input type="checkbox" class="row-check" id="selectAllBox" aria-label="Select all designs">
+      <b id="selectionCount">0 selected</b>
+      <button class="link" id="selectAllButton">Select all</button>
+      <span class="spacer"></span>
+      <button class="danger-filled" id="deleteSelectedButton">Delete</button>
+      <button class="clear-selection" id="clearSelectionButton" aria-label="Clear selection" title="Clear selection">✕</button>
+    </div>
+    <div class="panel design-list" id="designList"><div class="empty-message muted" id="listMessage">Loading…</div></div>
   </section>
-</main>
+
+  <aside class="panel" id="previewPanel">
+    <div class="preview"><canvas id="previewCanvas"></canvas><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
+    <div class="design-info">
+      <div class="inline"><h3 id="designName">No design selected</h3><div class="swatches" id="designColors"></div></div>
+      <div class="facts"><div><small>Size</small><b id="designSize">–</b></div><div><small>Stitches</small><b id="designStitches">–</b></div><div><small>Colors</small><b id="designColorCount">–</b></div></div>
+      <div class="inline"><a class="button disabled" id="downloadButton">Download</a><button class="danger" id="deleteButton" disabled>Delete</button></div>
+    </div>
+  </aside>
+</div>
+
+<footer>
+  <span>Thread colors are approximate. Opening the drive briefly takes it from the machine.</span>
+  <span class="spacer"></span>
+  <span id="deviceMessage"></span>
+  <span id="codeDisplay" class="hidden">Code <span class="access-code" id="codeValue"></span></span>
+  <button class="link" id="showCodeButton">Access code</button>
+  <button class="link" id="rescanButton">Rescan drive</button>
+  <button class="link" id="forgetWifiButton">Forget Wi-Fi</button>
+  <button class="link hidden" id="formatButton">Format drive</button>
+  <span id="formatWarning" class="text-warning hidden">Drive is FAT12, which some machines can't read.</span>
+</footer>
+</div>
 
 <script>
-(function () {
-  var KEY = "ec-code";
-  var $ = function (id) { return document.getElementById(id); };
+"use strict";
 
-  function getCode() { return localStorage.getItem(KEY) || ""; }
-  var pollTimer = null;
+// =====================================================================
+// Helpers
+// =====================================================================
 
-  function showStoredCode() {
-    var c = getCode();
-    $("codeShown").textContent = c.replace(/^(\d{4})(\d+)$/, "$1 $2");
-    $("codeBox").classList.toggle("hidden", !c);
+const byId = (id) => document.getElementById(id);
+
+const CODE_KEY = "ec-code";
+const getAccessCode = () => localStorage.getItem(CODE_KEY) || "";
+
+/** Turns a byte count into "512 B", "3.4 KB", "12.8 MB" or "28.13 GB". */
+function formatBytes(bytes) {
+  const KB = 1024, MB = KB * 1024, GB = MB * 1024;
+  if (bytes < KB) return bytes + " B";
+  if (bytes < MB) return (bytes / KB).toFixed(1) + " KB";
+  if (bytes < GB) return (bytes / MB).toFixed(1) + " MB";
+  return (bytes / GB).toFixed(2) + " GB";
+}
+
+function formatUptime(seconds) {
+  if (seconds < 120) return seconds + " s";
+  if (seconds < 7200) return Math.floor(seconds / 60) + " min";
+  return Math.floor(seconds / 3600) + " h";
+}
+
+const fileName = (path) => path.split("/").pop();
+const folderOf = (path) => path.split("/").slice(0, -1).join("/");
+
+// =====================================================================
+// Embroidery file readers
+//
+// Each reader turns a design file into:
+//   { blocks: [{ color: "#rrggbb", lines: [[x0, y0, x1, y1, ...], ...] }],
+//     stitches: number }
+// Coordinates are in 0.1 mm. A "block" is one thread color; a "line" is
+// a run of stitches without a jump in between.
+// =====================================================================
+
+/** The 64 thread colors of the Brother PEC palette, by index. */
+const PEC_PALETTE = (
+  "000000 1a0a94 0f75ff 00934c babdfe ec0000 e4995a cc48ab fdc4fa dd84cd " +
+  "6bd38a e4a945 ffbd42 ffe600 6cd900 c1a941 b5ad97 ba9c5f faf59e 808080 " +
+  "000000 001cdf df00b8 626262 69260d ff0060 bf8200 f39178 ff6805 f0f0f0 " +
+  "c832cd b0bf9b 65bfeb ffba04 fff06c feca15 f38101 37a923 23465f a6a695 " +
+  "cebfa6 96aa02 ffe3c6 ff99d7 007004 edccfb c089d8 e7d9b4 e90e86 cf6829 " +
+  "408615 db1797 ffa704 b9ffff 228927 b612cd 00aa00 fea9dc fed510 0097df " +
+  "ffff84 cfe774 ffc864 ffc8c8 ffc8c8"
+).split(" ");
+
+/** Stand-in colors for formats that don't store real thread colors. */
+const DEFAULT_COLORS = "1f4fbf d62828 2a9d4b f2b705 7b2cbf ef6c00 00a6a6 e91e63 5d4037 222222".split(" ");
+
+/** Collects stitches into color blocks and lines while a reader walks a file. */
+class DesignBuilder {
+  constructor() {
+    this.design = { blocks: [], stitches: 0 };
+    this.block = null;
+    this.line = null;
+    this.x = 0;
+    this.y = 0;
   }
 
-  function adoptCode(v) {
-    localStorage.setItem(KEY, v);
-    $("login").classList.add("hidden");
-    $("codeInput").value = "";
-    $("codeMsg").textContent = "";
-    stopPolling();
-    showStoredCode();
-    loadFiles();
+  newColor(hex) {
+    this.block = { color: "#" + hex, lines: [] };
+    this.design.blocks.push(this.block);
+    this.line = null;
   }
 
-  function pollForCode() {
-    fetch("/api/status", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
-      if (pollTimer && s.code && /^\d{8}$/.test(s.code)) adoptCode(s.code);
-    }).catch(function () {});
-  }
-
-  function stopPolling() {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
-
-  function showLogin(msg) {
-    $("login").classList.remove("hidden");
-    $("codeMsg").textContent = msg || "";
-    $("codeBox").classList.add("hidden");
-    if (!pollTimer) pollTimer = setInterval(pollForCode, 2000);
-  }
-
-  function api(path, opts) {
-    opts = opts || {};
-    opts.headers = Object.assign({ "X-Access-Code": getCode() }, opts.headers || {});
-    return fetch(path, opts).then(function (r) {
-      if (r.status === 401) {
-        localStorage.removeItem(KEY);
-        showLogin("Wrong or missing access code.");
+  /** Moves by (dx, dy). A jump moves without sewing and ends the current line. */
+  move(dx, dy, isJump) {
+    if (!this.block) this.newColor(DEFAULT_COLORS[0]);
+    if (isJump) {
+      this.line = null;
+    } else {
+      if (!this.line) {
+        this.line = [this.x, this.y];
+        this.block.lines.push(this.line);
       }
-      return r;
-    });
+      this.line.push(this.x + dx, this.y + dy);
+      this.design.stitches++;
+    }
+    this.x += dx;
+    this.y += dy;
   }
+}
 
-  function errorText(r) {
-    return r.text().then(function (t) {
-      try { return JSON.parse(t).error || ("HTTP " + r.status); } catch (e) { return "HTTP " + r.status; }
-    });
+/** Reads a byte as a signed number (-128..127). */
+const signedByte = (value) => (value > 127 ? value - 256 : value);
+
+/**
+ * Brother PEC stitch data. PES files contain a PEC section, so this reads both.
+ * `start` is where the PEC section begins in the file.
+ */
+function readPec(bytes, start) {
+  const builder = new DesignBuilder();
+  const colorCount = bytes[start + 48] + 1;
+  const colors = [];
+  for (let i = 0; i < colorCount; i++) colors.push(PEC_PALETTE[bytes[start + 49 + i] % 65]);
+  let colorIndex = 0;
+  builder.newColor(colors[0]);
+
+  // Each coordinate is either one byte (7-bit) or two bytes (12-bit, flagged
+  // by the top bit). Flag bits 0x30 on a long coordinate mark a jump or trim.
+  let i = start + 532;
+  while (i + 1 < bytes.length) {
+    let a = bytes[i++];
+    let b = bytes[i++];
+    if (a === 0xff && b === 0x00) break; // end of design
+    if (a === 0xfe && b === 0xb0) {      // color change
+      i++;
+      colorIndex = (colorIndex + 1) % colorCount;
+      builder.newColor(colors[colorIndex]);
+      continue;
+    }
+
+    let flags = 0, dx, dy;
+    if (a & 0x80) {
+      flags |= a & 0x30;
+      dx = ((a & 0x0f) << 8) | b;
+      if (dx & 0x800) dx -= 0x1000;
+      b = bytes[i++];
+    } else {
+      dx = a > 63 ? a - 128 : a;
+    }
+    if (b & 0x80) {
+      flags |= b & 0x30;
+      dy = ((b & 0x0f) << 8) | bytes[i++];
+      if (dy & 0x800) dy -= 0x1000;
+    } else {
+      dy = b > 63 ? b - 128 : b;
+    }
+    builder.move(dx, dy, flags !== 0);
   }
+  return builder.design;
+}
 
-  function fmt(n) {
-    if (n < 1024) return n + " B";
-    if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
-    if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
-    return (n / 1073741824).toFixed(2) + " GB";
+/** Janome JEF. Thread colors are stand-ins: the Janome palette isn't included. */
+function readJef(bytes, view) {
+  const builder = new DesignBuilder();
+  const colorCount = view.getUint32(24, true);
+  const colors = [];
+  for (let i = 0; i < colorCount; i++) {
+    colors.push(DEFAULT_COLORS[view.getUint32(116 + 4 * i, true) % DEFAULT_COLORS.length]);
   }
+  let colorIndex = 0;
+  builder.newColor(colors[0] || DEFAULT_COLORS[0]);
 
-  function loadStatus() {
-    return fetch("/api/status").then(function (r) { return r.json(); }).then(function (s) {
-      $("stUsb").textContent = s.usbHost ? "Connected" : "Not connected";
-      $("stStorage").textContent = s.storageOk === false ? s.storage + " (ERROR)" : s.storage + (s.busy ? " (in use)" : "");
-      $("stUptime").textContent = s.uptime < 120 ? s.uptime + " s" : Math.floor(s.uptime / 60) + " min";
-      $("stReset").textContent = s.reset;
-      $("stFs").textContent = s.fs || "-";
-      $("fmtWarn").classList.toggle("hidden", !s.formatRecommended);
-      $("format").classList.toggle("hidden", s.storageOk !== false && !s.formatRecommended);
-      $("stIp").textContent = (s.ip || "-") + " / " + s.hostname + ".local";
-    }).catch(function () {
-      $("stUsb").textContent = "Unreachable";
-    });
+  let i = view.getUint32(0, true); // offset of the stitch data
+  while (i + 1 < bytes.length) {
+    const a = bytes[i++];
+    const b = bytes[i++];
+    if (a !== 0x80) {
+      builder.move(signedByte(a), -signedByte(b));
+      continue;
+    }
+    // 0x80 starts a command: 0x10 end, 0x01 color change, anything else a jump.
+    if (b === 0x10) break;
+    const dx = signedByte(bytes[i++]);
+    const dy = -signedByte(bytes[i++]);
+    if (b === 0x01) {
+      colorIndex++;
+      builder.newColor(colors[colorIndex % colorCount] || DEFAULT_COLORS[colorIndex % DEFAULT_COLORS.length]);
+    } else {
+      builder.move(dx, dy, true);
+    }
   }
+  return builder.design;
+}
 
-  function loadFiles() {
-    if (!getCode()) { showLogin(); return Promise.resolve(); }
-    $("listMsg").textContent = "Loading...";
-    return api("/api/files").then(function (r) {
-      if (!r.ok) { return errorText(r).then(function (m) { $("listMsg").textContent = "Could not list files: " + m; }); }
-      return r.json().then(function (d) {
-        $("stFree").textContent = fmt(d.free) + " of " + fmt(d.total);
-        var ul = $("files");
-        ul.textContent = "";
-        d.files.sort(function (a, b) { return a.path.localeCompare(b.path); });
-        d.files.forEach(function (f) {
-          var li = document.createElement("li");
-          var name = document.createElement("span");
-          name.className = "name";
-          name.textContent = f.path;
-          var size = document.createElement("span");
-          size.className = "size";
-          size.textContent = fmt(f.size);
-          var del = document.createElement("button");
-          del.className = "danger";
-          del.textContent = "Delete";
-          del.onclick = function () { removeFile(f.path); };
-          li.append(name, size, del);
-          ul.appendChild(li);
-        });
-        $("listMsg").textContent = d.files.length ? (d.truncated ? "Showing the first " + d.files.length + " files." : "") : "No files yet.";
-      });
-    }).catch(function () { $("listMsg").textContent = "Device unreachable."; });
+/** Melco EXP. Stores no colors. */
+function readExp(bytes) {
+  const builder = new DesignBuilder();
+  let colorIndex = 0;
+  builder.newColor(DEFAULT_COLORS[0]);
+
+  let i = 0;
+  while (i + 1 < bytes.length) {
+    const a = bytes[i++];
+    const b = bytes[i++];
+    if (a !== 0x80) {
+      builder.move(signedByte(a), -signedByte(b));
+      continue;
+    }
+    // 0x80 starts a command: bit 0 set is a color change, otherwise a jump.
+    const dx = signedByte(bytes[i++]);
+    const dy = -signedByte(bytes[i++]);
+    if (b & 0x01) {
+      colorIndex++;
+      builder.newColor(DEFAULT_COLORS[colorIndex % DEFAULT_COLORS.length]);
+    } else {
+      builder.move(dx, dy, true);
+    }
   }
+  return builder.design;
+}
 
-  function removeFile(path) {
-    if (!confirm("Delete " + path + "?")) return;
-    api("/files?path=" + encodeURIComponent(path), { method: "DELETE" }).then(function (r) {
-      if (r.ok) return loadFiles();
-      return errorText(r).then(function (m) { alert("Delete failed: " + m); });
-    });
+/** Tajima DST. Stores no colors. Each stitch is 3 bytes in balanced ternary. */
+function readDst(bytes) {
+  const builder = new DesignBuilder();
+  let colorIndex = 0;
+  builder.newColor(DEFAULT_COLORS[0]);
+
+  // [bit, value] pairs for byte 1 and byte 2 of a record.
+  const X1 = [[0x01, 1], [0x02, -1], [0x04, 9], [0x08, -9]];
+  const Y1 = [[0x80, 1], [0x40, -1], [0x20, 9], [0x10, -9]];
+  const X2 = [[0x01, 3], [0x02, -3], [0x04, 27], [0x08, -27]];
+  const Y2 = [[0x80, 3], [0x40, -3], [0x20, 27], [0x10, -27]];
+  const sum = (byte, table) => table.reduce((total, [bit, value]) => (byte & bit ? total + value : total), 0);
+
+  for (let i = 512; i + 2 < bytes.length; i += 3) { // stitch data starts after a 512-byte header
+    const [a, b, c] = [bytes[i], bytes[i + 1], bytes[i + 2]];
+    if ((c & 0xf3) === 0xf3) break;                                  // end of design
+    if ((c & 0xc3) === 0xc3) {                                       // color change
+      colorIndex++;
+      builder.newColor(DEFAULT_COLORS[colorIndex % DEFAULT_COLORS.length]);
+      continue;
+    }
+    let dx = sum(a, X1) + sum(b, X2);
+    let dy = sum(a, Y1) + sum(b, Y2);
+    if (c & 0x04) dx += 81;
+    if (c & 0x08) dx -= 81;
+    if (c & 0x20) dy += 81;
+    if (c & 0x10) dy -= 81;
+    builder.move(dx, -dy, (c & 0x80) !== 0);
   }
+  return builder.design;
+}
 
-  function cleanFolder(v) {
-    return v.replace(/\\/g, "/").split("/").map(function (p) { return p.trim(); }).filter(Boolean).join("/");
+const DESIGN_EXTENSION = /\.(pes|pec|jef|dst|exp)$/i;
+
+/** Reads a design file. Returns null for other files or ones that can't be read. */
+function readDesign(name, buffer) {
+  const match = name.match(DESIGN_EXTENSION);
+  if (!match) return null;
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  try {
+    let design;
+    switch (match[1].toLowerCase()) {
+      case "pes": design = readPec(bytes, view.getUint32(8, true)); break;
+      case "pec": design = readPec(bytes, 8); break;
+      case "jef": design = readJef(bytes, view); break;
+      case "exp": design = readExp(bytes); break;
+      default:    design = readDst(bytes);
+    }
+    design.blocks = design.blocks.filter((block) => block.lines.length > 0);
+    return design.stitches > 0 ? design : null;
+  } catch (error) {
+    return null;
   }
+}
 
-  function sendOne(file, path, replace, li, status) {
-    status.className = "";
-    status.textContent = "Uploading...";
-    var url = "/files?path=" + encodeURIComponent(path) + (replace ? "&replace=1" : "");
-    return api(url, { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } }).then(function (r) {
-      if (r.ok) {
-        status.className = "ok";
-        status.textContent = "Uploaded";
-        return;
+/** Draws a design centred in a canvas, and records its width and height (0.1 mm). */
+function drawDesign(canvas, design) {
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const block of design.blocks) {
+    for (const line of block.lines) {
+      for (let i = 0; i < line.length; i += 2) {
+        minX = Math.min(minX, line[i]);
+        maxX = Math.max(maxX, line[i]);
+        minY = Math.min(minY, line[i + 1]);
+        maxY = Math.max(maxY, line[i + 1]);
       }
-      return errorText(r).then(function (m) {
-        status.className = "err";
-        status.textContent = r.status === 409 ? "Already on the drive" : m;
-        if (r.status === 409) {
-          var btn = document.createElement("button");
-          btn.className = "secondary";
-          btn.textContent = "Replace";
-          btn.onclick = function () {
-            btn.remove();
-            sendOne(file, path, true, li, status).then(loadFiles);
-          };
-          li.appendChild(btn);
-        }
-      });
-    }).catch(function () {
-      status.className = "err";
-      status.textContent = "Connection lost";
-    });
+    }
   }
+  const width = maxX - minX, height = maxY - minY;
+  const scale = Math.min((W * 0.9) / (width || 1), (H * 0.9) / (height || 1));
+  const offsetX = (W - width * scale) / 2 - minX * scale;
+  const offsetY = (H - height * scale) / 2 - minY * scale;
 
-  function uploadAll() {
-    var files = Array.prototype.slice.call($("pick").files);
-    if (!files.length) return;
-    if (!getCode()) { showLogin(); return; }
-    var folder = cleanFolder($("folder").value);
-    var list = $("results");
-    list.textContent = "";
-    $("upload").disabled = true;
-    var chain = Promise.resolve();
-    files.forEach(function (file) {
-      var path = folder ? folder + "/" + file.name : file.name;
-      var li = document.createElement("li");
-      var name = document.createElement("span");
-      name.className = "name";
-      name.textContent = path;
-      var status = document.createElement("span");
-      li.append(name, status);
-      list.appendChild(li);
-      chain = chain.then(function () { return sendOne(file, path, false, li, status); });
-    });
-    chain.then(function () {
-      $("upload").disabled = false;
-      $("pick").value = "";
-      return loadFiles();
-    });
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(W / 300, scale * 3.5); // roughly the width of a thread
+  for (const block of design.blocks) {
+    ctx.strokeStyle = block.color;
+    ctx.beginPath();
+    for (const line of block.lines) {
+      ctx.moveTo(line[0] * scale + offsetX, line[1] * scale + offsetY);
+      for (let i = 2; i < line.length; i += 2) {
+        ctx.lineTo(line[i] * scale + offsetX, line[i + 1] * scale + offsetY);
+      }
+    }
+    ctx.stroke();
   }
+  design.width = width;
+  design.height = height;
+}
 
-  $("upload").onclick = uploadAll;
-  $("refresh").onclick = function () { loadStatus(); loadFiles(); };
+// =====================================================================
+// Talking to the device
+// =====================================================================
 
-  $("codeSave").onclick = function () {
-    var v = $("codeInput").value.trim();
-    if (!/^\d{8}$/.test(v)) { $("codeMsg").textContent = "The code is 8 digits."; return; }
-    adoptCode(v);
+let codePoller = null;
+
+/** fetch() with the access code. A 401 means the code is wrong: ask for it again. */
+async function api(path, options = {}) {
+  options.headers = { "X-Access-Code": getAccessCode(), ...options.headers };
+  const response = await fetch(path, options);
+  if (response.status === 401) {
+    localStorage.removeItem(CODE_KEY);
+    showPairing("Wrong or missing access code.");
+  }
+  return response;
+}
+
+/** The error message from a failed response, or its HTTP status. */
+async function errorText(response) {
+  try {
+    return JSON.parse(await response.text()).error || "HTTP " + response.status;
+  } catch (error) {
+    return "HTTP " + response.status;
+  }
+}
+
+/**
+ * Shows the pairing panel. While it is open, the page watches the device's
+ * status: pressing the device's button reveals the code there for a moment.
+ */
+function showPairing(message) {
+  byId("pairPanel").classList.remove("hidden");
+  byId("pairMessage").textContent = message || "";
+  byId("codeDisplay").classList.add("hidden");
+  byId("listMessage").textContent = "Pair with the device to see its designs.";
+  if (codePoller) return;
+  codePoller = setInterval(async () => {
+    try {
+      const status = await (await fetch("/api/status", { cache: "no-store" })).json();
+      if (codePoller && /^\d{8}$/.test(status.code || "")) saveCode(status.code);
+    } catch (error) { /* try again next time */ }
+  }, 2000);
+}
+
+function saveCode(code) {
+  localStorage.setItem(CODE_KEY, code);
+  byId("pairPanel").classList.add("hidden");
+  byId("codeInput").value = "";
+  clearInterval(codePoller);
+  codePoller = null;
+  showCode(false);
+  loadFiles();
+}
+
+function showCode(visible) {
+  const code = getAccessCode();
+  byId("codeValue").textContent = code.replace(/^(\d{4})(\d+)$/, "$1 $2");
+  byId("codeDisplay").classList.toggle("hidden", !code || !visible);
+}
+
+/** Fills in the header pill and the stat cards. */
+async function loadStatus() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    const storageBroken = s.storageOk === false;
+    byId("statusDot").className = "status-dot " + (storageBroken ? "error" : s.usbHost ? "good" : "warning");
+    byId("statusText").textContent =
+      storageBroken ? "Storage error" : s.busy ? "Drive in use" : s.usbHost ? "Machine attached" : "No machine";
+    byId("deviceName").textContent = s.name || "Embroidery Connect";
+    byId("storageType").textContent = s.storage;
+    byId("storageInfo").textContent = (s.fs || "") + " · " + s.board;
+    byId("address").textContent = s.ip || "–";
+    byId("hostname").textContent = s.hostname + ".local";
+    byId("uptime").textContent = formatUptime(s.uptime);
+    byId("lastStart").textContent = "Last start: " + s.reset;
+    byId("formatWarning").classList.toggle("hidden", !s.formatRecommended);
+    byId("formatButton").classList.toggle("hidden", !storageBroken && !s.formatRecommended);
+  } catch (error) {
+    byId("statusDot").className = "status-dot error";
+    byId("statusText").textContent = "Offline";
+  }
+}
+
+// =====================================================================
+// Design list
+// =====================================================================
+
+let files = [];          // every file on the device: { path, size }
+let selected = null;     // the file shown in the preview panel
+const downloads = {};    // "path|size" -> { buffer, design }, so each file downloads once
+
+/** Downloads a file from the device (once) and reads it as a design. */
+async function getDesign(file) {
+  const key = file.path + "|" + file.size;
+  if (!downloads[key]) {
+    downloads[key] = (async () => {
+      const response = await api("/files?path=" + encodeURIComponent(file.path));
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const buffer = await response.arrayBuffer();
+      return { buffer, design: readDesign(file.path, buffer) };
+    })();
+    downloads[key].catch(() => delete downloads[key]); // let a failed download be retried
+  }
+  return downloads[key];
+}
+
+// Thumbnails load one at a time, only for rows that scroll into view. Each is
+// saved in the browser so the file doesn't have to be downloaded again.
+const thumbnailQueue = [];
+let thumbnailBusy = false;
+const rowFiles = new Map(); // list row -> its file
+const thumbnailWatcher = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    thumbnailWatcher.unobserve(entry.target);
+    thumbnailQueue.push(entry.target);
+  }
+  loadNextThumbnail();
+});
+
+async function loadNextThumbnail() {
+  if (thumbnailBusy || !thumbnailQueue.length) return;
+  thumbnailBusy = true;
+  const row = thumbnailQueue.shift();
+  const file = rowFiles.get(row);
+  const thumb = row.querySelector(".thumb");
+  const storageKey = "ec-th:" + file.path + "|" + file.size;
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      thumb.innerHTML = '<img src="' + saved + '" alt="">';
+    } else {
+      const { design } = await getDesign(file);
+      if (design) {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 144;
+        drawDesign(canvas, design);
+        thumb.replaceChildren(canvas);
+        try {
+          localStorage.setItem(storageKey, canvas.toDataURL("image/webp", 0.8));
+        } catch (error) { /* browser storage full: skip saving */ }
+      }
+    }
+  } catch (error) { /* leave the file-type label in place */ }
+  thumbnailBusy = false;
+  loadNextThumbnail();
+}
+
+// Folders the user collapsed, remembered between visits.
+const collapsedFolders = new Set(JSON.parse(localStorage.getItem("ec-collapsed") || "[]"));
+
+function setFolderOpen(path, open) {
+  if (open) collapsedFolders.delete(path);
+  else collapsedFolders.add(path);
+  localStorage.setItem("ec-collapsed", JSON.stringify([...collapsedFolders]));
+  renderList();
+}
+
+// Designs checked for deleting several at once. Checking any design switches
+// the list into selecting: row clicks then check rows instead of previewing.
+const checkedPaths = new Set();
+const isSelecting = () => checkedPaths.size > 0;
+let shownFiles = []; // the files the list shows right now (after search)
+
+function setChecked(paths, checked) {
+  for (const path of paths) {
+    if (checked) checkedPaths.add(path);
+    else checkedPaths.delete(path);
+  }
+  renderList();
+}
+
+const ICONS = {
+  chevron: '<svg class="chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+  folder: '<svg class="folder-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  trash: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+};
+
+/** Groups files by folder: { path, folders: Map(name -> node), files: [] }. */
+function buildTree(fileList) {
+  const root = { path: "", folders: new Map(), files: [] };
+  for (const file of fileList) {
+    let node = root;
+    for (const part of folderOf(file.path).split("/").filter(Boolean)) {
+      if (!node.folders.has(part)) {
+        node.folders.set(part, { path: node.path ? node.path + "/" + part : part, folders: new Map(), files: [] });
+      }
+      node = node.folders.get(part);
+    }
+    node.files.push(file);
+  }
+  return root;
+}
+
+/** Every file in a folder, including its subfolders. */
+function filesIn(node) {
+  return [...node.files, ...[...node.folders.values()].flatMap(filesIn)];
+}
+
+/** Lets a row be used with the keyboard like a button. */
+function makeClickable(row) {
+  row.tabIndex = 0;
+  row.setAttribute("role", "button");
+  row.onkeydown = (event) => {
+    if (event.target === row && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      row.click();
+    }
+  };
+}
+
+function makeCheckbox(label, checked, onChange) {
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.className = "row-check";
+  box.checked = checked;
+  box.setAttribute("aria-label", label);
+  box.onclick = (event) => event.stopPropagation();
+  box.onchange = () => onChange(box.checked);
+  return box;
+}
+
+function folderRow(folder, depth, open) {
+  const contents = filesIn(folder);
+  const row = document.createElement("div");
+  row.className = "folder-row" + (depth > 0 ? " nested" : "");
+  row.style.setProperty("--depth", depth);
+  row.setAttribute("aria-expanded", open);
+  makeClickable(row);
+  row.innerHTML = ICONS.chevron + ICONS.folder + '<b></b><span class="muted"></span>';
+  row.querySelector("b").textContent = fileName(folder.path);
+  row.querySelector(".muted").textContent = contents.length + (contents.length === 1 ? " design" : " designs");
+  row.onclick = () => setFolderOpen(folder.path, !open);
+
+  // The folder's checkbox checks or clears everything inside it.
+  const checkedCount = contents.filter((file) => checkedPaths.has(file.path)).length;
+  const box = makeCheckbox("Select everything in " + folder.path, checkedCount === contents.length, (checked) =>
+    setChecked(contents.map((file) => file.path), checked)
+  );
+  box.indeterminate = checkedCount > 0 && checkedCount < contents.length;
+  row.prepend(box);
+  return row;
+}
+
+function fileRow(file, depth) {
+  const name = fileName(file.path);
+  const extension = (name.split(".").pop() || "").toUpperCase();
+
+  const row = document.createElement("div");
+  row.className = "design-row" +
+    (depth > 0 ? " nested" : "") +
+    (selected && selected.path === file.path ? " selected" : "");
+  row.style.setProperty("--depth", depth);
+  makeClickable(row);
+  row.innerHTML =
+    '<span class="thumb"></span><span class="name"><b></b><span class="muted"></span></span>' +
+    '<span class="file-type"></span><button class="row-delete">' + ICONS.trash + "</button>";
+  row.querySelector(".thumb").textContent = extension.slice(0, 4);
+  row.querySelector("b").textContent = name;
+  row.querySelector(".muted").textContent = formatBytes(file.size);
+  row.querySelector(".file-type").textContent = extension;
+
+  const deleteButton = row.querySelector(".row-delete");
+  deleteButton.title = "Delete " + name;
+  deleteButton.setAttribute("aria-label", "Delete " + name);
+  deleteButton.onclick = (event) => {
+    event.stopPropagation();
+    deleteFiles([file.path]);
   };
 
-  $("rescan").onclick = function () {
-    $("devMsg").textContent = "Rescanning...";
-    api("/api/rescan", { method: "POST" }).then(function (r) {
-      $("devMsg").textContent = r.ok ? "The machine should see the drive re-inserted." : "Rescan failed.";
-      loadStatus();
-    }).catch(function () { $("devMsg").textContent = "Device unreachable."; });
-  };
+  const isChecked = checkedPaths.has(file.path);
+  row.classList.toggle("checked", isChecked);
+  row.prepend(makeCheckbox("Select " + name, isChecked, (checked) => setChecked([file.path], checked)));
+  row.onclick = () => (isSelecting() ? setChecked([file.path], !isChecked) : selectFile(file, row));
 
-  $("forget").onclick = function () {
-    if (!confirm("Forget the saved Wi-Fi network? The stick restarts in setup mode.")) return;
-    api("/api/forget-wifi", { method: "POST" }).then(function (r) {
-      $("devMsg").textContent = r.ok ? "Restarting in setup mode. Join the stick's Wi-Fi network to set it up again." : "Request failed.";
-    }).catch(function () { $("devMsg").textContent = "Device unreachable."; });
-  };
+  rowFiles.set(row, file);
+  if (DESIGN_EXTENSION.test(name)) thumbnailWatcher.observe(row);
+  return row;
+}
 
-  $("format").onclick = function () {
-    if (!confirm("Format the drive? Every file on it will be erased.")) return;
-    api("/api/format?confirm=yes", { method: "POST" }).then(function (r) {
-      if (r.ok) { $("devMsg").textContent = "Drive formatted."; loadStatus(); loadFiles(); return; }
-      return errorText(r).then(function (m) { $("devMsg").textContent = "Format failed: " + m; });
-    }).catch(function () { $("devMsg").textContent = "Device unreachable."; });
-  };
+/**
+ * Adds a folder's rows to the list: its subfolders first, then its files.
+ * While searching, every folder with a match is shown open.
+ */
+function addTreeRows(list, node, depth, searching) {
+  const folders = [...node.folders.values()].sort((a, b) => a.path.localeCompare(b.path));
+  for (const folder of folders) {
+    const open = searching || !collapsedFolders.has(folder.path);
+    list.appendChild(folderRow(folder, depth, open));
+    if (open) addTreeRows(list, folder, depth + 1, searching);
+  }
+  for (const file of node.files) list.appendChild(fileRow(file, depth));
+}
 
+function renderList() {
+  const query = byId("search").value.toLowerCase();
+  const list = byId("designList");
+  const scrollTop = list.scrollTop;
+  list.textContent = "";
+  list.classList.toggle("selecting", isSelecting());
+  thumbnailQueue.length = 0;
+  rowFiles.clear();
+
+  const shown = files.filter((file) => file.path.toLowerCase().includes(query));
+  shownFiles = shown;
+  addTreeRows(list, buildTree(shown), 0, query !== "");
+  list.scrollTop = scrollTop;
+
+  if (!shown.length) {
+    const message = document.createElement("div");
+    message.className = "empty-message muted";
+    message.id = "listMessage";
+    message.textContent = files.length ? "No designs match." : "No designs yet. Upload some above.";
+    list.appendChild(message);
+  }
+  updateSelectionBar();
+}
+
+function updateSelectionBar() {
+  const count = checkedPaths.size;
+  const allShownChecked = shownFiles.length > 0 && shownFiles.every((file) => checkedPaths.has(file.path));
+  byId("listHeader").classList.toggle("hidden", count > 0);
+  byId("selectionBar").classList.toggle("hidden", count === 0);
+  byId("selectionCount").textContent = count + " selected";
+  byId("selectAllButton").textContent = "Select all " + shownFiles.length;
+  byId("selectAllButton").classList.toggle("hidden", allShownChecked);
+  byId("selectAllBox").checked = allShownChecked;
+  byId("selectAllBox").indeterminate = count > 0 && !allShownChecked;
+  byId("deleteSelectedButton").textContent = "Delete " + count;
+}
+
+/** Checks every design the list shows (only the matches while searching). */
+function selectAllShown() {
+  setChecked(shownFiles.map((file) => file.path), true);
+}
+
+function clearChecked() {
+  checkedPaths.clear();
+  renderList();
+}
+
+/** Deletes designs after one confirmation, then reloads the list. */
+async function deleteFiles(paths) {
+  const question = paths.length === 1
+    ? "Delete " + paths[0] + "?"
+    : "Delete " + paths.length + " designs? This can't be undone.";
+  if (!confirm(question)) return;
+
+  const failures = [];
+  for (const path of paths) {
+    try {
+      const response = await api("/files?path=" + encodeURIComponent(path), { method: "DELETE" });
+      if (response.ok) checkedPaths.delete(path);
+      else failures.push(fileName(path) + ": " + (await errorText(response)));
+    } catch (error) {
+      failures.push(fileName(path) + ": no connection");
+    }
+  }
+  await loadFiles();
+  if (failures.length) alert("Some designs could not be deleted:\n" + failures.join("\n"));
+}
+
+byId("selectAllButton").onclick = selectAllShown;
+byId("selectAllBox").onchange = function () {
+  if (this.checked) selectAllShown();
+  else clearChecked();
+};
+byId("clearSelectionButton").onclick = clearChecked;
+byId("deleteSelectedButton").onclick = () => deleteFiles([...checkedPaths]);
+
+// Keyboard: Ctrl+A (Cmd+A on a Mac) checks every design, Escape clears.
+// Text boxes keep their normal Ctrl+A.
+document.addEventListener("keydown", (event) => {
+  if (event.target.closest("input, textarea, select")) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+    event.preventDefault();
+    selectAllShown();
+  } else if (event.key === "Escape" && isSelecting()) {
+    clearChecked();
+  }
+});
+
+function showListError(text) {
+  byId("designList").innerHTML = '<div class="empty-message text-error" id="listMessage"></div>';
+  byId("listMessage").textContent = text;
+}
+
+/** Fetches the file list and the free space, then redraws the list. */
+async function loadFiles() {
+  if (!getAccessCode()) return showPairing();
+  try {
+    const response = await api("/api/files");
+    if (!response.ok) return showListError("Could not list files: " + (await errorText(response)));
+    const data = await response.json();
+
+    byId("storageUsed").textContent = formatBytes(data.total - data.free) + " used";
+    byId("storageFree").textContent = formatBytes(data.free) + " free";
+    byId("storageTotal").textContent = "of " + formatBytes(data.total);
+    byId("storageBar").style.width = 100 - (data.free / data.total) * 100 + "%";
+
+    files = data.files.sort((a, b) => a.path.localeCompare(b.path));
+    updateDestinations();
+    if (selected && !files.some((file) => file.path === selected.path)) clearSelection();
+    for (const path of checkedPaths) {
+      if (!files.some((file) => file.path === path)) checkedPaths.delete(path);
+    }
+    renderList();
+    byId("designCount").textContent = "· " + files.length + (data.truncated ? "+" : "");
+  } catch (error) {
+    showListError("Device unreachable.");
+  }
+}
+
+// =====================================================================
+// Preview panel
+// =====================================================================
+
+let previewDesign = null;
+
+/** Sizes the canvas to match the screen, so designs keep their proportions. */
+function drawPreview() {
+  const canvas = byId("previewCanvas");
+  const box = canvas.getBoundingClientRect();
+  const pixelRatio = window.devicePixelRatio || 1;
+  canvas.width = box.width * pixelRatio;
+  canvas.height = box.height * pixelRatio;
+  if (previewDesign) drawDesign(canvas, previewDesign);
+}
+window.addEventListener("resize", drawPreview);
+
+function setFacts(size, stitches, colors) {
+  byId("designSize").textContent = size;
+  byId("designStitches").textContent = stitches;
+  byId("designColorCount").textContent = colors;
+}
+
+function setPreviewMessage(text) {
+  byId("previewMessage").textContent = text;
+  byId("previewMessage").classList.toggle("hidden", !text);
+}
+
+function clearSelection() {
+  selected = null;
+  previewDesign = null;
+  drawPreview();
+  byId("designName").textContent = "No design selected";
+  byId("designColors").textContent = "";
+  setFacts("–", "–", "–");
+  setPreviewMessage("Pick a design to preview it");
+  byId("downloadButton").classList.add("disabled");
+  byId("deleteButton").disabled = true;
+}
+
+async function selectFile(file, row) {
+  selected = file;
+  document.querySelectorAll(".design-row.selected").forEach((other) => other.classList.remove("selected"));
+  if (row) row.classList.add("selected");
+
+  previewDesign = null;
+  drawPreview();
+  byId("designName").textContent = fileName(file.path);
+  byId("designColors").textContent = "";
+  setFacts("…", "…", "…");
+  setPreviewMessage("Loading…");
+  byId("downloadButton").classList.add("disabled");
+  byId("deleteButton").disabled = false;
+  if (window.innerWidth < 900) byId("previewPanel").scrollIntoView({ behavior: "smooth" });
+
+  let result;
+  try {
+    result = await getDesign(file);
+  } catch (error) {
+    if (selected === file) {
+      setPreviewMessage("Could not read the file");
+      setFacts("–", "–", "–");
+    }
+    return;
+  }
+  if (selected !== file) return; // another design was picked meanwhile
+
+  const download = byId("downloadButton");
+  download.href = URL.createObjectURL(new Blob([result.buffer]));
+  download.download = fileName(file.path);
+  download.classList.remove("disabled");
+
+  const design = result.design;
+  if (!design) {
+    setPreviewMessage("No preview for this format");
+    setFacts("–", "–", "–");
+    return;
+  }
+  setPreviewMessage("");
+  previewDesign = design;
+  drawPreview();
+  setFacts(
+    (design.width / 10).toFixed(0) + " × " + (design.height / 10).toFixed(0) + " mm",
+    design.stitches.toLocaleString(),
+    design.blocks.length
+  );
+  for (const block of design.blocks.slice(0, 12)) {
+    const swatch = document.createElement("i");
+    swatch.style.background = block.color;
+    byId("designColors").appendChild(swatch);
+  }
+}
+
+byId("deleteButton").onclick = () => {
+  if (selected) deleteFiles([selected.path]);
+};
+
+byId("search").oninput = renderList;
+byId("refreshButton").onclick = () => {
   loadStatus();
-  if (getCode()) { showStoredCode(); loadFiles(); } else showLogin();
-})();
+  loadFiles();
+};
+
+// =====================================================================
+// Uploading
+// =====================================================================
+
+/** Sends one file. If it already exists, offers a Replace button on its row. */
+async function sendFile(file, path, replace, row, status) {
+  status.className = "muted";
+  status.textContent = "Sending…";
+  try {
+    const response = await api("/files?path=" + encodeURIComponent(path) + (replace ? "&replace=1" : ""), {
+      method: "POST",
+      body: file,
+      headers: { "Content-Type": "application/octet-stream" },
+    });
+    if (response.ok) {
+      status.className = "text-success";
+      status.textContent = "Sent ✓";
+      return;
+    }
+    status.className = "text-error";
+    status.textContent = response.status === 409 ? "Already there" : await errorText(response);
+    if (response.status === 409) {
+      const replaceButton = document.createElement("button");
+      replaceButton.className = "link";
+      replaceButton.textContent = "Replace";
+      replaceButton.onclick = async () => {
+        replaceButton.remove();
+        await sendFile(file, path, true, row, status);
+        loadFiles();
+      };
+      row.appendChild(replaceButton);
+    }
+  } catch (error) {
+    status.className = "text-error";
+    status.textContent = "Connection lost";
+  }
+}
+
+/** Where a file goes, based on the Send to menu. */
+function destinationFor(file) {
+  const choice = byId("destination").value;
+  const folder = choice === "auto" ? (/\.jef$/i.test(file.name) ? "EMB/Embf" : "") : choice;
+  return folder ? folder + "/" + file.name : file.name;
+}
+
+/** Shows each file in the upload queue with a preview, then sends them one by one. */
+async function uploadFiles(fileList) {
+  const chosen = [...fileList];
+  if (!chosen.length) return;
+  if (!getAccessCode()) return showPairing();
+
+  const queue = byId("uploadQueue");
+  queue.textContent = "";
+  const jobs = chosen.map((file) => {
+    const path = destinationFor(file);
+    const row = document.createElement("li");
+    const preview = document.createElement("canvas");
+    const name = document.createElement("span");
+    const status = document.createElement("span");
+    preview.width = preview.height = 64;
+    name.className = "name";
+    name.textContent = path;
+    row.append(preview, name, status);
+    queue.appendChild(row);
+
+    // The preview is drawn from the local file, so it costs the device nothing.
+    file.arrayBuffer().then((buffer) => {
+      const design = readDesign(file.name, buffer);
+      if (design) drawDesign(preview, design);
+    });
+    return { file, path, row, status };
+  });
+
+  for (const job of jobs) await sendFile(job.file, job.path, false, job.row, job.status);
+  loadFiles();
+}
+
+byId("filePicker").onchange = function () {
+  uploadFiles(this.files);
+  this.value = "";
+};
+byId("uploadButton").onclick = () => byId("filePicker").click();
+
+const dropZone = byId("dropZone");
+dropZone.ondragover = (event) => {
+  event.preventDefault();
+  dropZone.classList.add("dragging");
+};
+dropZone.ondragleave = () => dropZone.classList.remove("dragging");
+dropZone.ondrop = (event) => {
+  event.preventDefault();
+  dropZone.classList.remove("dragging");
+  uploadFiles(event.dataTransfer.files);
+};
+
+// "Send to" menu: Automatic, the top level, every folder already on the device,
+// or a new folder typed by the user.
+let chosenDestination = "auto";
+
+function updateDestinations() {
+  const folders = new Set();
+  for (const file of files) {
+    const parts = folderOf(file.path).split("/").filter(Boolean);
+    for (let depth = 1; depth <= parts.length; depth++) folders.add(parts.slice(0, depth).join("/"));
+  }
+  if (chosenDestination && chosenDestination !== "auto") folders.add(chosenDestination);
+
+  const menu = byId("destination");
+  menu.textContent = "";
+  menu.add(new Option("Automatic (.jef → EMB/Embf)", "auto"));
+  menu.add(new Option("Top level of the drive", ""));
+  for (const folder of [...folders].sort()) menu.add(new Option(folder, folder));
+  menu.add(new Option("New folder…", "+new"));
+  menu.value = chosenDestination;
+}
+
+byId("destination").onchange = function () {
+  if (this.value === "+new") {
+    const typed = prompt("New folder name (use / for subfolders)") || "";
+    const cleaned = typed.replace(/\\/g, "/").split("/").map((part) => part.trim()).filter(Boolean).join("/");
+    if (cleaned) chosenDestination = cleaned;
+  } else {
+    chosenDestination = this.value;
+  }
+  updateDestinations();
+};
+updateDestinations();
+
+// =====================================================================
+// Device actions (footer)
+// =====================================================================
+
+byId("pairButton").onclick = () => {
+  const code = byId("codeInput").value.trim();
+  if (!/^\d{8}$/.test(code)) {
+    byId("pairMessage").textContent = "The code is 8 digits.";
+    return;
+  }
+  saveCode(code);
+};
+
+byId("showCodeButton").onclick = () => showCode(byId("codeDisplay").classList.contains("hidden"));
+
+/** Runs a device action after an optional confirmation, and reports the result. */
+async function deviceAction(path, confirmText, doneText) {
+  if (confirmText && !confirm(confirmText)) return false;
+  const message = byId("deviceMessage");
+  message.textContent = "Working…";
+  try {
+    const response = await api(path, { method: "POST" });
+    if (!response.ok) {
+      message.textContent = "Failed: " + (await errorText(response));
+      return false;
+    }
+    message.textContent = doneText;
+    loadStatus();
+    return true;
+  } catch (error) {
+    message.textContent = "Device unreachable.";
+    return false;
+  }
+}
+
+byId("rescanButton").onclick = () =>
+  deviceAction("/api/rescan", null, "The machine should see the drive re-inserted.");
+
+byId("forgetWifiButton").onclick = () =>
+  deviceAction(
+    "/api/forget-wifi",
+    "Forget the saved Wi-Fi network? The device restarts in setup mode.",
+    "Restarting in setup mode. Join the device's Wi-Fi to set it up again."
+  );
+
+byId("formatButton").onclick = async () => {
+  const done = await deviceAction(
+    "/api/format?confirm=yes",
+    "Format the drive? Every file on it will be erased.",
+    "Drive formatted."
+  );
+  if (done) loadFiles();
+};
+
+// =====================================================================
+// Theme button: cycles Auto → Light → Dark (see applyTheme in <head>)
+// =====================================================================
+
+const THEME_ICONS = {
+  auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+  light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  dark: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
+};
+const NEXT_THEME = { auto: "light", light: "dark", dark: "auto" };
+
+function updateThemeButton() {
+  const button = byId("themeButton");
+  button.innerHTML =
+    '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
+    THEME_ICONS[theme] + "</svg>";
+  button.title = button.ariaLabel = "Theme: " + theme + " (click to change)";
+}
+
+byId("themeButton").onclick = () => {
+  theme = NEXT_THEME[theme];
+  localStorage.setItem("ec-theme", theme);
+  applyTheme();
+  updateThemeButton();
+};
+updateThemeButton();
+
+// =====================================================================
+// Start
+// =====================================================================
+
+loadStatus();
+setInterval(loadStatus, 15000);
+if (getAccessCode()) loadFiles();
+else showPairing();
 </script>
 </body>
 </html>
