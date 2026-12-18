@@ -367,6 +367,111 @@ select {
   background: var(--selected);
 }
 
+/* Rows inside folders are indented 28px per level (--depth is set by the script). */
+.design-row,
+.folder-row {
+  position: relative;
+  padding-left: calc(14px + var(--depth, 0) * 28px);
+}
+
+.design-row:focus-visible,
+.folder-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* A thin guide line down the left of everything inside a folder. */
+.nested::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(14px + (var(--depth) - 1) * 28px + 7px);
+  border-left: 2px solid var(--border);
+}
+
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  padding-right: 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--page);
+  cursor: pointer;
+}
+
+.folder-row:hover {
+  background: var(--surface-soft);
+}
+
+.folder-row b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder-row .chevron {
+  flex: none;
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+
+.folder-row[aria-expanded="true"] .chevron {
+  transform: rotate(90deg);
+}
+
+.folder-row .folder-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+/* The trash button at the end of each design row. */
+button.row-delete {
+  flex: none;
+  display: grid;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+}
+
+button.row-delete:hover {
+  background: var(--surface);
+  color: var(--danger);
+}
+
+.design-list.selecting .row-delete {
+  display: none;
+}
+
+/* Checkboxes shown while selecting several designs. */
+input.row-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.selection-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  background: var(--selected);
+  font-weight: 500;
+}
+
 .thumb {
   flex: none;
   width: 48px;
@@ -661,8 +766,13 @@ footer .spacer {
   .status-pill span {
     display: none;
   }
+  /* Search gets its own full-width line under the heading. */
+  .list-header {
+    flex-wrap: wrap;
+  }
   #search {
-    max-width: 140px;
+    order: 1;
+    max-width: none;
   }
 }
 </style>
@@ -697,9 +807,16 @@ footer .spacer {
       <input id="filePicker" type="file" multiple class="hidden">
     </div>
     <ul class="upload-queue" id="uploadQueue"></ul>
-    <div class="list-header"><h2>Designs on the stick <span class="muted" id="designCount"></span></h2>
+    <div class="list-header"><h2>Stored Designs <span class="muted" id="designCount"></span></h2>
       <input id="search" placeholder="Search designs" aria-label="Search designs">
+      <button class="secondary" id="selectButton">Select</button>
       <button class="secondary" id="refreshButton" aria-label="Refresh" title="Refresh">↻</button></div>
+    <div class="selection-bar hidden" id="selectionBar">
+      <span id="selectionCount">0 selected</span>
+      <span class="spacer"></span>
+      <button class="danger" id="deleteSelectedButton" disabled>Delete</button>
+      <button class="secondary" id="doneSelectingButton">Done</button>
+    </div>
     <div class="panel design-list" id="designList"><div class="empty-message muted" id="listMessage">Loading…</div></div>
   </section>
 
@@ -1167,32 +1284,167 @@ async function loadNextThumbnail() {
   loadNextThumbnail();
 }
 
+// Folders the user collapsed, remembered between visits.
+const collapsedFolders = new Set(JSON.parse(localStorage.getItem("ec-collapsed") || "[]"));
+
+function setFolderOpen(path, open) {
+  if (open) collapsedFolders.delete(path);
+  else collapsedFolders.add(path);
+  localStorage.setItem("ec-collapsed", JSON.stringify([...collapsedFolders]));
+  renderList();
+}
+
+// Selecting several designs to delete them at once.
+let selectMode = false;
+const checkedPaths = new Set();
+
+const ICONS = {
+  chevron: '<svg class="chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+  folder: '<svg class="folder-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  trash: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+};
+
+/** Groups files by folder: { path, folders: Map(name -> node), files: [] }. */
+function buildTree(fileList) {
+  const root = { path: "", folders: new Map(), files: [] };
+  for (const file of fileList) {
+    let node = root;
+    for (const part of folderOf(file.path).split("/").filter(Boolean)) {
+      if (!node.folders.has(part)) {
+        node.folders.set(part, { path: node.path ? node.path + "/" + part : part, folders: new Map(), files: [] });
+      }
+      node = node.folders.get(part);
+    }
+    node.files.push(file);
+  }
+  return root;
+}
+
+/** Every file in a folder, including its subfolders. */
+function filesIn(node) {
+  return [...node.files, ...[...node.folders.values()].flatMap(filesIn)];
+}
+
+/** Lets a row be used with the keyboard like a button. */
+function makeClickable(row) {
+  row.tabIndex = 0;
+  row.setAttribute("role", "button");
+  row.onkeydown = (event) => {
+    if (event.target === row && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      row.click();
+    }
+  };
+}
+
+function makeCheckbox(label, checked, onChange) {
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.className = "row-check";
+  box.checked = checked;
+  box.setAttribute("aria-label", label);
+  box.onclick = (event) => event.stopPropagation();
+  box.onchange = () => onChange(box.checked);
+  return box;
+}
+
+function folderRow(folder, depth, open) {
+  const contents = filesIn(folder);
+  const row = document.createElement("div");
+  row.className = "folder-row" + (depth > 0 ? " nested" : "");
+  row.style.setProperty("--depth", depth);
+  row.setAttribute("aria-expanded", open);
+  makeClickable(row);
+  row.innerHTML = ICONS.chevron + ICONS.folder + '<b></b><span class="muted"></span>';
+  row.querySelector("b").textContent = fileName(folder.path);
+  row.querySelector(".muted").textContent = contents.length + (contents.length === 1 ? " design" : " designs");
+  row.onclick = () => setFolderOpen(folder.path, !open);
+
+  if (selectMode) {
+    // The folder's checkbox selects or clears everything inside it.
+    const checkedCount = contents.filter((file) => checkedPaths.has(file.path)).length;
+    const box = makeCheckbox("Select everything in " + folder.path, checkedCount === contents.length, (checked) => {
+      for (const file of contents) {
+        if (checked) checkedPaths.add(file.path);
+        else checkedPaths.delete(file.path);
+      }
+      renderList();
+    });
+    box.indeterminate = checkedCount > 0 && checkedCount < contents.length;
+    row.prepend(box);
+  }
+  return row;
+}
+
+function fileRow(file, depth) {
+  const name = fileName(file.path);
+  const extension = (name.split(".").pop() || "").toUpperCase();
+
+  const row = document.createElement("div");
+  row.className = "design-row" +
+    (depth > 0 ? " nested" : "") +
+    (selected && selected.path === file.path ? " selected" : "");
+  row.style.setProperty("--depth", depth);
+  makeClickable(row);
+  row.innerHTML =
+    '<span class="thumb"></span><span class="name"><b></b><span class="muted"></span></span>' +
+    '<span class="file-type"></span><button class="row-delete">' + ICONS.trash + "</button>";
+  row.querySelector(".thumb").textContent = extension.slice(0, 4);
+  row.querySelector("b").textContent = name;
+  row.querySelector(".muted").textContent = formatBytes(file.size);
+  row.querySelector(".file-type").textContent = extension;
+
+  const deleteButton = row.querySelector(".row-delete");
+  deleteButton.title = "Delete " + name;
+  deleteButton.setAttribute("aria-label", "Delete " + name);
+  deleteButton.onclick = (event) => {
+    event.stopPropagation();
+    deleteFiles([file.path]);
+  };
+
+  if (selectMode) {
+    const toggle = (checked) => {
+      if (checked) checkedPaths.add(file.path);
+      else checkedPaths.delete(file.path);
+      renderList();
+    };
+    row.prepend(makeCheckbox("Select " + name, checkedPaths.has(file.path), toggle));
+    row.onclick = () => toggle(!checkedPaths.has(file.path));
+  } else {
+    row.onclick = () => selectFile(file, row);
+  }
+
+  rowFiles.set(row, file);
+  if (DESIGN_EXTENSION.test(name)) thumbnailWatcher.observe(row);
+  return row;
+}
+
+/**
+ * Adds a folder's rows to the list: its subfolders first, then its files.
+ * While searching, every folder with a match is shown open.
+ */
+function addTreeRows(list, node, depth, searching) {
+  const folders = [...node.folders.values()].sort((a, b) => a.path.localeCompare(b.path));
+  for (const folder of folders) {
+    const open = searching || !collapsedFolders.has(folder.path);
+    list.appendChild(folderRow(folder, depth, open));
+    if (open) addTreeRows(list, folder, depth + 1, searching);
+  }
+  for (const file of node.files) list.appendChild(fileRow(file, depth));
+}
+
 function renderList() {
   const query = byId("search").value.toLowerCase();
   const list = byId("designList");
+  const scrollTop = list.scrollTop;
   list.textContent = "";
+  list.classList.toggle("selecting", selectMode);
   thumbnailQueue.length = 0;
   rowFiles.clear();
 
   const shown = files.filter((file) => file.path.toLowerCase().includes(query));
-  for (const file of shown) {
-    const name = fileName(file.path);
-    const folder = folderOf(file.path);
-    const extension = (name.split(".").pop() || "").toUpperCase();
-
-    const row = document.createElement("button");
-    row.className = "design-row" + (selected && selected.path === file.path ? " selected" : "");
-    row.innerHTML = '<span class="thumb"></span><span class="name"><b></b><span class="muted"></span></span><span class="file-type"></span>';
-    row.querySelector(".thumb").textContent = extension.slice(0, 4);
-    row.querySelector("b").textContent = name;
-    row.querySelector(".muted").textContent = formatBytes(file.size) + (folder ? " · " + folder : "");
-    row.querySelector(".file-type").textContent = extension;
-    row.onclick = () => selectFile(file, row);
-    list.appendChild(row);
-
-    rowFiles.set(row, file);
-    if (DESIGN_EXTENSION.test(name)) thumbnailWatcher.observe(row);
-  }
+  addTreeRows(list, buildTree(shown), 0, query !== "");
+  list.scrollTop = scrollTop;
 
   if (!shown.length) {
     const message = document.createElement("div");
@@ -1201,7 +1453,50 @@ function renderList() {
     message.textContent = files.length ? "No designs match." : "No designs yet. Upload some above.";
     list.appendChild(message);
   }
+  updateSelectionBar();
 }
+
+function updateSelectionBar() {
+  byId("selectionBar").classList.toggle("hidden", !selectMode);
+  byId("selectButton").classList.toggle("hidden", selectMode);
+  byId("selectionCount").textContent = checkedPaths.size + " selected";
+  byId("deleteSelectedButton").textContent = checkedPaths.size ? "Delete " + checkedPaths.size : "Delete";
+  byId("deleteSelectedButton").disabled = checkedPaths.size === 0;
+}
+
+function setSelectMode(on) {
+  selectMode = on;
+  checkedPaths.clear();
+  renderList();
+}
+
+/** Deletes designs after one confirmation, then reloads the list. */
+async function deleteFiles(paths) {
+  const question = paths.length === 1
+    ? "Delete " + paths[0] + "?"
+    : "Delete " + paths.length + " designs? This can't be undone.";
+  if (!confirm(question)) return;
+
+  const failures = [];
+  for (const path of paths) {
+    try {
+      const response = await api("/files?path=" + encodeURIComponent(path), { method: "DELETE" });
+      if (response.ok) checkedPaths.delete(path);
+      else failures.push(fileName(path) + ": " + (await errorText(response)));
+    } catch (error) {
+      failures.push(fileName(path) + ": no connection");
+    }
+  }
+  await loadFiles();
+  if (failures.length) alert("Some designs could not be deleted:\n" + failures.join("\n"));
+}
+
+byId("selectButton").onclick = () => setSelectMode(true);
+byId("doneSelectingButton").onclick = () => setSelectMode(false);
+byId("deleteSelectedButton").onclick = async () => {
+  await deleteFiles([...checkedPaths]);
+  if (!checkedPaths.size) setSelectMode(false);
+};
 
 function showListError(text) {
   byId("designList").innerHTML = '<div class="empty-message text-error" id="listMessage"></div>';
@@ -1224,6 +1519,9 @@ async function loadFiles() {
     files = data.files.sort((a, b) => a.path.localeCompare(b.path));
     updateDestinations();
     if (selected && !files.some((file) => file.path === selected.path)) clearSelection();
+    for (const path of checkedPaths) {
+      if (!files.some((file) => file.path === path)) checkedPaths.delete(path);
+    }
     renderList();
     byId("designCount").textContent = "· " + files.length + (data.truncated ? "+" : "");
   } catch (error) {
@@ -1324,13 +1622,8 @@ async function selectFile(file, row) {
   }
 }
 
-byId("deleteButton").onclick = async () => {
-  const file = selected;
-  if (!file || !confirm("Delete " + file.path + "?")) return;
-  const response = await api("/files?path=" + encodeURIComponent(file.path), { method: "DELETE" });
-  if (!response.ok) return alert("Delete failed: " + (await errorText(response)));
-  clearSelection();
-  loadFiles();
+byId("deleteButton").onclick = () => {
+  if (selected) deleteFiles([selected.path]);
 };
 
 byId("search").oninput = renderList;
