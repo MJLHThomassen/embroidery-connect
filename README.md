@@ -202,7 +202,7 @@ ZigZag Studio's "local connection" sends designs straight to the stick over your
 
 6. To rename a stick, assign it to another machine, list or delete its files (**Files…**), or remove it (**Remove…**), open **Settings**, then **Local Connection**. Listing files briefly removes the drive from the machine.
 
-   <img src="docs/zigzag/08-settings.png" width="420" alt="The Local Connection page in Settings">
+   <img src="docs/zigzag/08-local-connection.png" width="420" alt="The Local Connection page in Settings">
 
 ## Manager page
 
