@@ -1,0 +1,61 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repository. Humans: see [COLLABORATING.md](COLLABORATING.md), which also applies to agents.
+
+## What this is
+
+ESP-IDF firmware that turns an ESP32-S3 board into a USB flash drive for embroidery machines, filled over Wi-Fi. The board shows up to the machine as an ordinary USB drive (TinyUSB MSC on the native USB pins) and serves a small HTTP API plus a web page on the home network. See the README for the user-facing picture.
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `main/main.c` | Startup order and the BOOT button (tap: pairing window, hold 5 s: forget Wi-Fi) |
+| `main/storage.c` | The FAT volume (internal flash via wear levelling, or a TF card), handing the drive between the machine and the firmware, the USB reconnect after a change |
+| `main/http_api.c` | The HTTP server, access code, pairing window, CORS, every `/api/*` and `/files` route, and serving `index.html` |
+| `main/wifi_prov.c` | Wi-Fi station and setup access point, captive portal, `/setup`, `/api/scan`, `/api/wifi`, hostname and mDNS, NVS storage of credentials and hostname |
+| `main/status_led.c` | The single status LED (WS2812, APA102 or none) |
+| `main/board.h` | Per-board pins and features, picked by `CONFIG_BOARD_*` |
+| `main/Kconfig.projbuild` | Board choice and the `EC_*` options (names, setup SSID, Wi-Fi power cap) |
+| `main/web/index.html` | The device's web page, embedded in the firmware |
+| `main/web/setup.html` | The Wi-Fi setup page, embedded in the firmware |
+| `tools/manager.html` | Standalone manager page, opened from disk, talks to devices over CORS |
+| `boards/*.defaults` | sdkconfig overlays per board, layered on `sdkconfig.defaults` |
+| `partitions_4mb.csv`, `partitions_16mb.csv` | Partition tables (app plus the FAT `storage` partition) |
+| `docs/` | Images used by the README |
+
+## Build
+
+ESP-IDF 5.4 (tested with 5.4.2). Every board builds into its own folder:
+
+```sh
+idf.py -B build-s3_zero -D SDKCONFIG=build-s3_zero/sdkconfig \
+  -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/s3_zero.defaults" build
+```
+
+Swap `s3_zero` for `t_dongle_s3` or `generic_headless`. A change to shared code must build for all three. `build-*/`, `sdkconfig`, `managed_components/` and `dependencies.lock` are ignored: never commit them.
+
+On Windows, run `idf.py` from PowerShell or cmd with the ESP-IDF environment loaded, not from Git Bash (ESP-IDF refuses MSys).
+
+Flashing needs download mode, which only a person can do: hold BOOT while plugging in, or hold BOOT, tap RESET, release BOOT. The native USB port is the drive, so there is no serial port in normal use; logs come out on UART0 (GPIO43, 115200). `boards/usb_log.defaults` adds a USB serial port for debugging, but some machines reject that composite device. `idf.py flash` writes the bootloader, partition table and app; the `storage` partition with the user's designs survives (unless you change the partition table).
+
+## Rules that matter here
+
+- **Never risk the user's files.** Uploads are received completely into RAM (PSRAM where present), then written to a temporary file, read back, verified and renamed. A dropped upload must never touch the drive. Do not weaken this path, and keep the "no automatic format after first setup" rule.
+- **The drive has one owner at a time.** Any file access from the firmware goes through `storage_begin_local()` / `storage_end_local()`, which take the drive away from the machine and give it back with one USB reconnect.
+- **The web pages ship inside the firmware.** They are single self-contained files: inline CSS, JS and SVG, no external fonts, scripts, images or CDNs. The setup page runs on a network with no internet. Keep them small, and test both light and dark themes and a phone-sized screen.
+- **The API is a contract.** ZigZag Studio's local connection and `tools/manager.html` call it. Don't change or remove a route, field or status code without updating every caller, and document any API change in the README's HTTP API table in the same change.
+- **Access code on everything that reads or changes files.** New routes that touch storage or settings require `X-Access-Code` and answer `401` without it. Only the pages themselves, `/api/status`, CORS preflights and the setup routes are open.
+- **Board differences live in `board.h`, Kconfig and `boards/`.** Don't scatter `#if CONFIG_BOARD_*` through the code when a `BOARD_*` macro would do.
+- **Wording.** User-facing text says "device", not "stick" (the README still uses "stick" in places; don't mass-rename it unasked).
+- **Comments** explain why, not what. Match the existing C style: 4-space indent, `snake_case`, module prefixes (`storage_`, `wifi_prov_`, `http_api_`, `status_led_`), `ESP_LOG*` with a file-level `TAG`.
+
+## Checking your work
+
+There are no automated tests. Before calling something done:
+
+1. Build every board the change can affect, and report the app size against the 0x180000 partition.
+2. For web page changes, open the page against a real device or a local mock of the API, and check light, dark and a narrow window.
+3. Say plainly what you tested on hardware and what you didn't. Only the Waveshare ESP32-S3-Zero has been tested end to end; the T-Dongle-S3 SD pins are unverified.
+
+Commit and pull request conventions are in [COLLABORATING.md](COLLABORATING.md).
