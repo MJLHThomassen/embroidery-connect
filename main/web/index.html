@@ -5,77 +5,80 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Embroidery Connect</title>
 <style>
-:root{color-scheme:light dark;--bg:#f4f4f6;--card:#fff;--fg:#18181b;--mut:#71717a;--line:#e4e4e7;--soft:#f4f4f5;--acc:#6d28d9;--acc2:#ede9fe;--bad:#dc2626;--ok:#16a34a;--warn:#d97706;--r:14px}
-@media(prefers-color-scheme:dark){:root{--bg:#0c0c0f;--card:#17171b;--fg:#f4f4f5;--mut:#a1a1aa;--line:#2a2a31;--soft:#202027;--acc:#a78bfa;--acc2:#2e1f55;--bad:#f87171;--ok:#4ade80;--warn:#fbbf24}}
+:root{color-scheme:light dark;--bg:#fafaf9;--card:#fff;--fg:#1c1917;--mut:#57534e;--line:#e7e5e4;--soft:#f5f5f4;--acc:#0f766e;--sel:#f0fdfa;--bar:#1c1917;--bad:#b91c1c;--ok:#15803d;--warn:#b45309}
+@media(prefers-color-scheme:dark){:root{--bg:#0f0f0e;--card:#1a1918;--fg:#f5f5f4;--mut:#a8a29e;--line:#2c2a28;--soft:#242220;--acc:#2dd4bf;--sel:#12302c;--bar:#000;--bad:#f87171;--ok:#4ade80;--warn:#fbbf24}}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
-main{max-width:960px;margin:0 auto;padding:16px}
-header{display:flex;align-items:center;gap:12px;margin:4px 0 20px}
-header h1{font-size:1.25rem;margin:0;flex:1;letter-spacing:-.01em}
-.logo{width:36px;height:36px;border-radius:10px;background:var(--acc);display:grid;place-items:center;color:#fff}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:.85rem;white-space:nowrap}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
-.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:16px}
-h2{font-size:1rem;margin:0 0 12px;display:flex;align-items:center;gap:8px}
-h2 span{flex:1}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
-.stat b{display:block;font-size:1.05rem;font-weight:600;word-break:break-all}
-.stat small,.mut{color:var(--mut);font-size:.82rem}
-.bar{height:6px;border-radius:3px;background:var(--soft);margin-top:8px;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .4s}
-button,.btn{font:inherit;font-weight:500;padding:8px 14px;border-radius:10px;border:1px solid transparent;background:var(--acc);color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
-button.ghost,.btn.ghost{background:var(--soft);color:var(--fg)}
-button.danger{background:transparent;color:var(--bad);border-color:var(--line)}
-button:disabled{opacity:.5;cursor:default}
-input{font:inherit;width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit}
-input:focus{outline:2px solid var(--acc);outline-offset:-1px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.drop{display:block;border:2px dashed var(--line);border-radius:var(--r);padding:28px 16px;text-align:center;cursor:pointer;transition:.15s}
-.drop:hover,.drop.on{border-color:var(--acc);background:var(--acc2)}
-.drop b{display:block;margin-bottom:4px}
-.queue{list-style:none;margin:12px 0 0;padding:0}
-.queue li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
-.queue canvas{width:40px;height:40px;border-radius:8px;background:var(--soft);flex:none}
-.queue .n{flex:1;word-break:break-all}
-.ok{color:var(--ok)}.err{color:var(--bad)}.warn{color:var(--warn)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.tile{border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;background:var(--card);transition:transform .12s,box-shadow .12s;text-align:left;padding:0;color:inherit;font-weight:400;display:block}
-.tile:hover{transform:translateY(-2px);box-shadow:0 6px 20px #0002}
-.th{aspect-ratio:1;background:var(--soft);display:grid;place-items:center;color:var(--mut);font:600 .8rem ui-monospace,monospace}
+.app{display:flex;flex-direction:column;min-height:100vh}
+header{background:var(--bar);color:#fafaf9;padding:0 24px;height:60px;flex:none;display:flex;align-items:center;gap:12px}
+header h1{margin:0;font-size:18px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logo{width:32px;height:32px;border-radius:8px;background:var(--acc);display:grid;place-items:center;flex:none}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;background:#292524;font-size:13px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#a8a29e}.dot.ok{background:#4ade80}.dot.warn{background:#fbbf24}.dot.bad{background:#f87171}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:16px 24px;flex:none}
+.stat,.panel{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.stat{padding:10px 14px;min-width:0}
+.stat b{display:block;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat small,.mut{color:var(--mut);font-size:13px}
+.stat small{font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:6px;border-radius:3px;background:var(--soft);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;min-width:6px;border-radius:3px;background:var(--acc);transition:width .4s}
+.main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;padding:0 24px 16px}
+.col{min-height:0;display:flex;flex-direction:column;gap:10px}
+.drop{flex:none;display:flex;align-items:center;gap:12px;border:2px dashed var(--line);border-radius:12px;padding:10px 14px;background:var(--card);cursor:pointer;transition:.15s}
+.drop:hover,.drop.on{border-color:var(--acc);background:var(--sel)}
+.drop>span{flex:1}
+#folder{width:150px;padding:4px 10px;font-size:13px;border-radius:8px;background:var(--soft);border:1px solid transparent}
+.queue{list-style:none;margin:0;padding:0;flex:none;max-height:30%;overflow-y:auto}
+.queue li{display:flex;align-items:center;gap:10px;padding:4px 0;font-size:14px}
+.queue canvas{width:32px;height:32px;border-radius:6px;background:var(--soft);flex:none}
+.queue .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.head{flex:none;display:flex;align-items:center;gap:8px}
+.head h2{margin:0;font-size:16px;flex:1}
+.list{flex:1;min-height:0;overflow-y:auto}
+.row{font:inherit;width:100%;display:flex;align-items:center;gap:14px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);background:var(--card);color:inherit;text-align:left;cursor:pointer}
+.row:hover{background:var(--soft)}.row.on{background:var(--sel)}
+.th{width:48px;height:48px;border-radius:8px;background:var(--soft);flex:none;display:grid;place-items:center;overflow:hidden}
 .th canvas,.th img{width:100%;height:100%;object-fit:contain}
-.tile div.m{padding:8px 10px}
-.tile .n{font-size:.85rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .n{flex:1;min-width:0}.row .n b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font:600 11px ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:var(--soft);color:var(--mut)}
+.empty{padding:24px;text-align:center}
+aside{min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.pv{flex:1;min-height:200px;background:var(--soft);display:grid;place-items:center;position:relative}
+.pv canvas{position:absolute;inset:0;width:100%;height:100%}
+.info{flex:none;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
+.info h3{margin:0;font-size:18px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sw{display:flex;gap:4px;flex-wrap:wrap;max-width:50%;justify-content:flex-end}.sw i{width:16px;height:16px;border-radius:50%;border:1px solid var(--line)}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.facts div{background:var(--soft);border-radius:10px;padding:6px 10px;min-width:0}
+.facts small{display:block;font-size:12px;color:var(--mut)}
+.flex{display:flex;gap:8px;align-items:center}
+button,.btn{font:inherit;font-weight:500;padding:9px 14px;border-radius:10px;border:1px solid transparent;background:var(--acc);color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+@media(prefers-color-scheme:dark){button,.btn{color:#042f2e}}
+button.ghost{background:var(--soft);color:var(--fg)}
+button.danger{background:transparent;color:var(--bad);border-color:var(--line)}
+button.link{background:none;padding:4px 0;color:var(--acc);border:0;font-size:13px}
+button:disabled,.btn.off{opacity:.45;pointer-events:none}
+input{font:inherit;width:100%;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit}
+input:focus{outline:2px solid var(--acc);outline-offset:-1px}
+footer{flex:none;min-height:40px;padding:6px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut);border-top:1px solid var(--line);background:var(--card)}
+footer .sp{flex:1}
+.code{font:700 15px ui-monospace,monospace;letter-spacing:.1em;color:var(--fg)}
+.login{padding:16px}
+.ok{color:var(--ok)}.err{color:var(--bad)}.warn{color:var(--warn)}
 .hidden{display:none!important}
-dialog{border:0;border-radius:18px;padding:0;background:var(--card);color:var(--fg);width:min(720px,94vw);box-shadow:0 20px 60px #0006}
-dialog::backdrop{background:#0008;backdrop-filter:blur(3px)}
-.dv{display:grid;grid-template-columns:1.4fr 1fr}
-@media(max-width:620px){.dv{grid-template-columns:1fr}}
-.dv canvas{width:100%;aspect-ratio:1;background:var(--soft);display:block}
-.dv .info{padding:18px;display:flex;flex-direction:column;gap:12px}
-.dv h3{margin:0;font-size:1.05rem;word-break:break-all}
-dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:.9rem}
-dt{color:var(--mut)}dd{margin:0}
-.sw{display:flex;gap:4px;flex-wrap:wrap}.sw i{width:16px;height:16px;border-radius:50%;border:1px solid var(--line)}
-.code{font:700 1.6rem ui-monospace,monospace;letter-spacing:.12em}
-details summary{cursor:pointer;font-weight:600}
+/* Desktop: the app fills the window and never scrolls; only the design list does. */
+@media(min-width:900px) and (min-height:560px){html,body{height:100%;overflow:hidden}.app{height:100vh;min-height:0}}
+@media(max-width:899px),(max-height:559px){.main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.list{max-height:none;overflow:visible}.pv{min-height:0;aspect-ratio:1}header .pill span{display:none}#q{max-width:140px!important}.drop #folder{display:none}}
 </style>
 </head>
 <body>
-<main>
+<div class="app">
 <header>
-  <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20 18 6m0 0 2-2m-2 2-1-1m1 1 1 1M7 13c3-1 6 2 9-1"/></svg></div>
+  <div class="logo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 20 18 6m0 0 2-2m-2 2-1-1m1 1 1 1M7 13c3-1 6 2 9-1"/></svg></div>
   <h1 id="name">Embroidery Connect</h1>
   <span class="pill"><i class="dot" id="dot"></i><span id="usb">Connecting…</span></span>
 </header>
-
-<section id="login" class="card hidden">
-  <h2>Pair with this stick</h2>
-  <p><b>Press the button on the stick once.</b> The code fills in by itself.</p>
-  <div class="row"><input id="codeIn" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Or type the 8-digit code" style="flex:1;min-width:180px"><button id="codeSave">Pair</button></div>
-  <div id="codeMsg" class="err"></div>
-</section>
 
 <div class="stats">
   <div class="stat"><small>Free space</small><b id="free">–</b><div class="bar"><i id="used"></i></div></div>
@@ -84,44 +87,48 @@ details summary{cursor:pointer;font-weight:600}
   <div class="stat"><small>Uptime</small><b id="up">–</b><small id="rst"></small></div>
 </div>
 
-<section class="card">
-  <h2>Send designs</h2>
-  <label class="drop" id="drop"><b>Drop designs here</b><span class="mut">or click to choose files</span>
-    <input id="pick" type="file" multiple class="hidden"></label>
-  <div class="row" style="margin-top:12px"><input id="folder" placeholder="Folder on the drive (optional, e.g. EMB/Embf)" autocapitalize="off" autocomplete="off"></div>
-  <ul class="queue" id="queue"></ul>
-</section>
-
-<section class="card">
-  <h2><span>Designs on the stick</span><input id="q" placeholder="Search" style="max-width:180px;padding:6px 10px"><button class="ghost" id="refresh" title="Refresh">↻</button></h2>
-  <p class="mut" id="listMsg">Opening the drive briefly takes it away from the machine.</p>
-  <div class="grid" id="files"></div>
-</section>
-
-<section class="card">
-  <details><summary>Device</summary>
-    <div id="codeBox" class="hidden" style="margin-top:12px"><small class="mut">Access code (for ZigZag)</small><div class="code" id="codeShown"></div></div>
-    <div class="row" style="margin-top:12px">
-      <button class="ghost" id="rescan">Rescan drive</button>
-      <button class="danger" id="forget">Forget Wi-Fi</button>
-      <button class="danger hidden" id="format">Format drive</button>
+<div class="main">
+  <section class="col">
+    <div id="login" class="panel login hidden">
+      <b>Pair with this stick.</b> <span class="mut">Press its button once and the code fills in by itself, or type it.</span>
+      <div class="flex" style="margin-top:10px"><input id="codeIn" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8-digit code" aria-label="Access code"><button id="codeSave">Pair</button></div>
+      <div id="codeMsg" class="err"></div>
     </div>
-    <p id="fmtWarn" class="warn hidden">This drive is FAT12, which some machines can't read. Copy your designs off, then format it.</p>
-    <p id="devMsg" class="mut"></p>
-  </details>
-</section>
-</main>
+    <label class="drop" id="drop" for="pick">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--acc)"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"/></svg>
+      <span><b>Drop designs to send</b><span class="mut"> or click to choose</span></span>
+      <input id="folder" placeholder="folder (optional)" aria-label="Folder on the drive" autocapitalize="off" autocomplete="off">
+      <input id="pick" type="file" multiple class="hidden">
+    </label>
+    <ul class="queue" id="queue"></ul>
+    <div class="head"><h2>Designs on the stick <span class="mut" id="count"></span></h2>
+      <input id="q" placeholder="Search designs" aria-label="Search designs" style="max-width:200px">
+      <button class="ghost" id="refresh" aria-label="Refresh" title="Refresh">↻</button></div>
+    <div class="panel list" id="files"><div class="empty mut" id="listMsg">Loading…</div></div>
+  </section>
 
-<dialog id="dlg"><div class="dv">
-  <canvas id="big" width="600" height="600"></canvas>
-  <div class="info">
-    <h3 id="dName"></h3>
-    <dl><dt>Size</dt><dd id="dSize"></dd><dt>Stitches</dt><dd id="dSt"></dd><dt>Colors</dt><dd id="dCol"></dd><dt>File</dt><dd id="dFile"></dd></dl>
-    <div class="sw" id="dSw"></div>
-    <p class="mut" style="margin:0">Thread colors are approximate.</p>
-    <div class="row" style="margin-top:auto"><a class="btn ghost" id="dDl">Download</a><button class="danger" id="dDel">Delete</button><button class="ghost" id="dClose" style="margin-left:auto">Close</button></div>
-  </div>
-</div></dialog>
+  <aside class="panel" id="side">
+    <div class="pv"><canvas id="big" width="800" height="800"></canvas><span class="mut" id="pvMsg">Pick a design to preview it</span></div>
+    <div class="info">
+      <div class="flex"><h3 id="dName">No design selected</h3><div class="sw" id="dSw"></div></div>
+      <div class="facts"><div><small>Size</small><b id="dSize">–</b></div><div><small>Stitches</small><b id="dSt">–</b></div><div><small>Colors</small><b id="dCol">–</b></div></div>
+      <div class="flex"><a class="btn off" id="dDl" style="flex:1">Download</a><button class="danger" id="dDel" disabled>Delete</button></div>
+    </div>
+  </aside>
+</div>
+
+<footer>
+  <span>Thread colors are approximate. Opening the drive briefly takes it from the machine.</span>
+  <span class="sp"></span>
+  <span id="devMsg"></span>
+  <span id="codeBox" class="hidden">Code <span class="code" id="codeShown"></span></span>
+  <button class="link" id="showCode">Access code</button>
+  <button class="link" id="rescan">Rescan drive</button>
+  <button class="link" id="forget">Forget Wi-Fi</button>
+  <button class="link hidden" id="format">Format drive</button>
+  <span id="fmtWarn" class="warn hidden">Drive is FAT12, which some machines can't read.</span>
+</footer>
+</div>
 
 <script>
 (function(){
@@ -177,10 +184,10 @@ function draw(cv,o){var g=cv.getContext("2d"),W=cv.width,H=cv.height,a=1e9,b=1e9
 function api(p,o){o=o||{};o.headers=Object.assign({"X-Access-Code":code()},o.headers||{});
   return fetch(p,o).then(function(r){if(r.status==401){localStorage.removeItem(KEY);login("Wrong or missing access code.")}return r})}
 function errText(r){return r.text().then(function(t){try{return JSON.parse(t).error||"HTTP "+r.status}catch(e){return "HTTP "+r.status}})}
-function login(m){$("login").classList.remove("hidden");$("codeMsg").textContent=m||"";$("codeBox").classList.add("hidden");
+function login(m){$("login").classList.remove("hidden");$("codeMsg").textContent=m||"";$("codeBox").classList.add("hidden");$("listMsg").textContent="Pair with the stick to see its designs.";
   if(!poll)poll=setInterval(function(){fetch("/api/status",{cache:"no-store"}).then(function(r){return r.json()}).then(function(s){if(poll&&/^\d{8}$/.test(s.code||""))adopt(s.code)}).catch(function(){})},2000)}
-function adopt(v){localStorage.setItem(KEY,v);$("login").classList.add("hidden");$("codeIn").value="";clearInterval(poll);poll=null;showCode();loadFiles()}
-function showCode(){var c=code();$("codeShown").textContent=c.replace(/^(\d{4})(\d+)$/,"$1 $2");$("codeBox").classList.toggle("hidden",!c)}
+function adopt(v){localStorage.setItem(KEY,v);$("login").classList.add("hidden");$("codeIn").value="";clearInterval(poll);poll=null;showCode(0);loadFiles()}
+function showCode(on){var c=code();$("codeShown").textContent=c.replace(/^(\d{4})(\d+)$/,"$1 $2");$("codeBox").classList.toggle("hidden",!c||!on)}
 
 function loadStatus(){return fetch("/api/status").then(function(r){return r.json()}).then(function(s){
   $("dot").className="dot "+(s.storageOk===false?"bad":s.usbHost?"ok":"warn");
@@ -195,36 +202,39 @@ function loadStatus(){return fetch("/api/status").then(function(r){return r.json
 }).catch(function(){$("dot").className="dot bad";$("usb").textContent="Offline"})}
 
 /* ---------- File browser ---------- */
-var files=[],cache={},qd=[],busy=0,io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);qd.push(e.target);pump()}})});
+var files=[],cache={},qd=[],busy=0,cur=null,io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);qd.push(e.target);pump()}})});
 function getDesign(f){var k=f.path+"|"+f.size;if(cache[k])return Promise.resolve(cache[k]);
   return api("/files?path="+encodeURIComponent(f.path)).then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()}).then(function(b){return cache[k]={buf:b,o:parse(f.path,b)}})}
 function pump(){if(busy||!qd.length)return;busy=1;var t=qd.shift(),f=t._f,k="ec-th:"+f.path+"|"+f.size,th=t.firstChild;
   var done=function(){busy=0;pump()};
   var u=localStorage.getItem(k);if(u){th.innerHTML='<img src="'+u+'" alt="">';return done()}
-  getDesign(f).then(function(d){if(!d.o)return;var c=document.createElement("canvas");c.width=c.height=240;draw(c,d.o);th.textContent="";th.appendChild(c);
+  getDesign(f).then(function(d){if(!d.o)return;var c=document.createElement("canvas");c.width=c.height=144;draw(c,d.o);th.textContent="";th.appendChild(c);
     try{localStorage.setItem(k,c.toDataURL("image/webp",.8))}catch(e){}}).catch(function(){}).then(done)}
-function render(){var q=$("q").value.toLowerCase(),g=$("files");g.textContent="";
-  files.filter(function(f){return f.path.toLowerCase().indexOf(q)>=0}).forEach(function(f){
+function render(){var q=$("q").value.toLowerCase(),g=$("files"),n=0;g.textContent="";
+  files.filter(function(f){return f.path.toLowerCase().indexOf(q)>=0}).forEach(function(f){n++;
     var t=document.createElement("button"),parts=f.path.split("/"),nm=parts.pop(),ext=(nm.split(".").pop()||"").toUpperCase();
-    t.className="tile";t._f=f;t.innerHTML='<div class="th"></div><div class="m"><div class="n"></div><div class="mut"></div></div>';
-    t.firstChild.textContent=ext;t.querySelector(".n").textContent=nm;t.querySelector(".mut").textContent=fmt(f.size)+(parts.length?" · "+parts.join("/"):"");
-    t.onclick=function(){open(f)};g.appendChild(t);if(EXT.test(nm))io.observe(t)})}
-function loadFiles(){if(!code()){login();return Promise.resolve()}$("listMsg").textContent="Loading…";
-  return api("/api/files").then(function(r){if(!r.ok)return errText(r).then(function(m){$("listMsg").textContent="Could not list files: "+m});
+    t.className="row"+(cur&&cur.path==f.path?" on":"");t._f=f;t.innerHTML='<span class="th"></span><span class="n"><b></b><span class="mut"></span></span><span class="tag"></span>';
+    t.firstChild.textContent=ext.slice(0,4);t.querySelector("b").textContent=nm;t.querySelector(".mut").textContent=fmt(f.size)+(parts.length?" · "+parts.join("/"):"");t.lastChild.textContent=ext;
+    t.onclick=function(){select(f,t)};g.appendChild(t);if(EXT.test(nm))io.observe(t)});
+  if(!n){var e=document.createElement("div");e.className="empty mut";e.id="listMsg";e.textContent=files.length?"No designs match.":"No designs yet. Drop some above.";g.appendChild(e)}}
+function loadFiles(){if(!code()){login();return Promise.resolve()}
+  return api("/api/files").then(function(r){if(!r.ok)return errText(r).then(function(m){$("files").innerHTML='<div class="empty err" id="listMsg"></div>';$("listMsg").textContent="Could not list files: "+m});
     return r.json().then(function(d){$("free").textContent=fmt(d.free)+" free";$("used").style.width=(100-d.free/d.total*100)+"%";
-      files=d.files.sort(function(a,b){return a.path.localeCompare(b.path)});qd=[];render();
-      $("listMsg").textContent=files.length?files.length+" files"+(d.truncated?" (first 500)":""):"No designs yet. Drop some above."})}).catch(function(){$("listMsg").textContent="Stick unreachable."})}
-var cur=null;
-function open(f){cur=f;$("dName").textContent=f.path.split("/").pop();$("dFile").textContent=fmt(f.size);$("dSize").textContent=$("dSt").textContent=$("dCol").textContent="…";$("dSw").textContent="";
-  $("big").getContext("2d").clearRect(0,0,600,600);$("dDl").removeAttribute("href");$("dlg").showModal();
-  getDesign(f).then(function(d){if(cur!==f)return;$("dDl").href=URL.createObjectURL(new Blob([d.buf]));$("dDl").download=f.path.split("/").pop();
-    if(!d.o){$("dSize").textContent=$("dSt").textContent=$("dCol").textContent="No preview for this format";return}
-    draw($("big"),d.o);$("dSize").textContent=(d.o.w/10).toFixed(1)+" × "+(d.o.h/10).toFixed(1)+" mm";$("dSt").textContent=d.o.n.toLocaleString();$("dCol").textContent=d.o.b.length;
-    d.o.b.forEach(function(b){var i=document.createElement("i");i.style.background=b.c;$("dSw").appendChild(i)})}).catch(function(){$("dSt").textContent="Could not read the file"})}
-$("dClose").onclick=function(){$("dlg").close()};
-$("dlg").onclick=function(e){if(e.target==this)this.close()};
-$("dDel").onclick=function(){var f=cur;if(!confirm("Delete "+f.path+"?"))return;
-  api("/files?path="+encodeURIComponent(f.path),{method:"DELETE"}).then(function(r){if(r.ok){$("dlg").close();return loadFiles()}return errText(r).then(function(m){alert("Delete failed: "+m)})})};
+      files=d.files.sort(function(a,b){return a.path.localeCompare(b.path)});qd=[];
+      if(cur&&!files.some(function(f){return f.path==cur.path}))clearSel();
+      render();$("count").textContent="· "+files.length+(d.truncated?"+":"")})}).catch(function(){$("files").innerHTML='<div class="empty err">Stick unreachable.</div>'})}
+function clearSel(){cur=null;$("dName").textContent="No design selected";$("dSize").textContent=$("dSt").textContent=$("dCol").textContent="–";$("dSw").textContent="";
+  $("big").getContext("2d").clearRect(0,0,800,800);$("pvMsg").textContent="Pick a design to preview it";$("pvMsg").classList.remove("hidden");$("dDl").classList.add("off");$("dDel").disabled=true}
+function select(f,row){cur=f;[].forEach.call(document.querySelectorAll(".row.on"),function(r){r.classList.remove("on")});if(row)row.classList.add("on");
+  $("dName").textContent=f.path.split("/").pop();$("dSize").textContent=$("dSt").textContent=$("dCol").textContent="…";$("dSw").textContent="";
+  $("big").getContext("2d").clearRect(0,0,800,800);$("pvMsg").textContent="Loading…";$("pvMsg").classList.remove("hidden");$("dDl").classList.add("off");$("dDel").disabled=false;
+  if(innerWidth<900)$("side").scrollIntoView({behavior:"smooth"});
+  getDesign(f).then(function(d){if(cur!==f)return;$("dDl").href=URL.createObjectURL(new Blob([d.buf]));$("dDl").download=f.path.split("/").pop();$("dDl").classList.remove("off");
+    if(!d.o){$("pvMsg").textContent="No preview for this format";$("dSize").textContent=$("dSt").textContent=$("dCol").textContent="–";return}
+    $("pvMsg").classList.add("hidden");draw($("big"),d.o);$("dSize").textContent=(d.o.w/10).toFixed(0)+" × "+(d.o.h/10).toFixed(0)+" mm";$("dSt").textContent=d.o.n.toLocaleString();$("dCol").textContent=d.o.b.length;
+    d.o.b.slice(0,12).forEach(function(b){var i=document.createElement("i");i.style.background=b.c;$("dSw").appendChild(i)})}).catch(function(){if(cur===f){$("pvMsg").textContent="Could not read the file";$("dSt").textContent="–"}})}
+$("dDel").onclick=function(){var f=cur;if(!f||!confirm("Delete "+f.path+"?"))return;
+  api("/files?path="+encodeURIComponent(f.path),{method:"DELETE"}).then(function(r){if(r.ok){clearSel();return loadFiles()}return errText(r).then(function(m){alert("Delete failed: "+m)})})};
 $("q").oninput=render;
 $("refresh").onclick=function(){loadStatus();loadFiles()};
 
@@ -233,13 +243,13 @@ function send(file,path,rep,li,st){st.className="mut";st.textContent="Sending…
   return api("/files?path="+encodeURIComponent(path)+(rep?"&replace=1":""),{method:"POST",body:file,headers:{"Content-Type":"application/octet-stream"}}).then(function(r){
     if(r.ok){st.className="ok";st.textContent="Sent ✓";return}
     return errText(r).then(function(m){st.className="err";st.textContent=r.status==409?"Already there":m;
-      if(r.status==409){var b=document.createElement("button");b.className="ghost";b.textContent="Replace";b.onclick=function(){b.remove();send(file,path,1,li,st).then(loadFiles)};li.appendChild(b)}})
+      if(r.status==409){var b=document.createElement("button");b.className="link";b.textContent="Replace";b.onclick=function(){b.remove();send(file,path,1,li,st).then(loadFiles)};li.appendChild(b)}})
   }).catch(function(){st.className="err";st.textContent="Connection lost"})}
 function upload(list){list=[].slice.call(list);if(!list.length)return;if(!code())return login();
   var folder=$("folder").value.replace(/\\/g,"/").split("/").map(function(p){return p.trim()}).filter(Boolean).join("/"),ch=Promise.resolve();
   $("queue").textContent="";
   list.forEach(function(f){var p=folder?folder+"/"+f.name:f.name,li=document.createElement("li"),c=document.createElement("canvas"),n=document.createElement("span"),st=document.createElement("span");
-    c.width=c.height=80;n.className="n";n.textContent=p;li.append(c,n,st);$("queue").appendChild(li);
+    c.width=c.height=64;n.className="n";n.textContent=p;li.append(c,n,st);$("queue").appendChild(li);
     f.arrayBuffer().then(function(b){var o=parse(f.name,b);if(o)draw(c,o)});
     ch=ch.then(function(){return send(f,p,0,li,st)})});
   ch.then(loadFiles)}
@@ -251,14 +261,15 @@ dz.ondrop=function(e){e.preventDefault();dz.classList.remove("on");upload(e.data
 
 /* ---------- Device ---------- */
 $("codeSave").onclick=function(){var v=$("codeIn").value.trim();if(!/^\d{8}$/.test(v)){$("codeMsg").textContent="The code is 8 digits.";return}adopt(v)};
+$("showCode").onclick=function(){showCode($("codeBox").classList.contains("hidden"))};
 function act(p,ask,ok){if(ask&&!confirm(ask))return;$("devMsg").textContent="Working…";
   api(p,{method:"POST"}).then(function(r){if(r.ok){$("devMsg").textContent=ok;loadStatus();return}return errText(r).then(function(m){$("devMsg").textContent="Failed: "+m})}).catch(function(){$("devMsg").textContent="Stick unreachable."})}
 $("rescan").onclick=function(){act("/api/rescan",0,"The machine should see the drive re-inserted.")};
-$("forget").onclick=function(){act("/api/forget-wifi","Forget the saved Wi-Fi network? The stick restarts in setup mode.","Restarting in setup mode. Join the stick's Wi-Fi network to set it up again.")};
+$("forget").onclick=function(){act("/api/forget-wifi","Forget the saved Wi-Fi network? The stick restarts in setup mode.","Restarting in setup mode. Join the stick's Wi-Fi to set it up again.")};
 $("format").onclick=function(){act("/api/format?confirm=yes","Format the drive? Every file on it will be erased.","Drive formatted.");setTimeout(loadFiles,1500)};
 
 loadStatus();setInterval(loadStatus,15000);
-if(code()){showCode();loadFiles()}else login();
+if(code())loadFiles();else login();
 })();
 </script>
 </body>
