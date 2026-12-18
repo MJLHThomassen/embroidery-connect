@@ -10,80 +10,661 @@ let theme = localStorage.getItem("ec-theme") || "auto"; // "auto", "light" or "d
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 function applyTheme() {
   const dark = theme === "dark" || (theme === "auto" && systemDark.matches);
-  document.documentElement.className = dark ? "dk" : "";
+  document.documentElement.className = dark ? "dark" : "";
 }
 applyTheme();
 systemDark.onchange = applyTheme;
 </script>
 <style>
-:root{color-scheme:light;--on:#fff;--bg:#fafaf9;--card:#fff;--fg:#1c1917;--mut:#57534e;--line:#e7e5e4;--soft:#f5f5f4;--acc:#0f766e;--sel:#f0fdfa;--bar:#1c1917;--bad:#b91c1c;--ok:#15803d;--warn:#b45309}
-html.dk{color-scheme:dark;--on:#042f2e;--bg:#0f0f0e;--card:#1a1918;--fg:#f5f5f4;--mut:#a8a29e;--line:#2c2a28;--soft:#242220;--acc:#2dd4bf;--sel:#12302c;--bar:#000;--bad:#f87171;--ok:#4ade80;--warn:#fbbf24}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
-.app{display:flex;flex-direction:column;min-height:100vh}
-header{background:var(--bar);color:#fafaf9;padding:0 24px;height:60px;flex:none;display:flex;align-items:center;gap:12px}
-header h1{margin:0;font-size:18px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.logo{width:32px;height:32px;border-radius:8px;background:var(--acc);display:grid;place-items:center;flex:none}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;background:#292524;font-size:13px;white-space:nowrap}
-.dot{width:8px;height:8px;border-radius:50%;background:#a8a29e}.dot.ok{background:#4ade80}.dot.warn{background:#fbbf24}.dot.bad{background:#f87171}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:16px 24px;flex:none}
-.stat,.panel{background:var(--card);border:1px solid var(--line);border-radius:12px}
-.stat{padding:10px 14px;min-width:0}
-.stat b{display:block;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stat small,.mut{color:var(--mut);font-size:13px}
-.stat small{font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.split{display:flex!important;flex-wrap:wrap;gap:0 8px;justify-content:space-between;margin-top:4px}
-.bar{height:6px;border-radius:3px;background:var(--soft);margin-top:6px;overflow:hidden}
-.bar i{display:block;height:100%;width:0;min-width:6px;border-radius:3px;background:var(--acc);transition:width .4s}
-.main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;padding:0 24px 16px}
-.col{min-height:0;display:flex;flex-direction:column;gap:10px}
-.drop{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;border:2px dashed var(--mut);border-radius:14px;padding:12px 14px;background:var(--card);transition:.15s}
-.drop.on{border-color:var(--acc);background:var(--sel)}
-.drop>.mut{flex:1}.to{display:flex;align-items:center;gap:8px}
-@media(pointer:coarse){.drop{border:1px solid var(--line)}.drop>.mut{display:none}#uploadButton{flex:1;justify-content:center}.to{flex:1}.to select{flex:1;max-width:none}}
-select{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;max-width:260px}
-.queue{list-style:none;margin:0;padding:0;flex:none;max-height:30%;overflow-y:auto}
-.queue li{display:flex;align-items:center;gap:10px;padding:4px 0;font-size:14px}
-.queue canvas{width:32px;height:32px;border-radius:6px;background:var(--soft);flex:none}
-.queue .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.head{flex:none;display:flex;align-items:center;gap:8px}
-.head h2{margin:0;font-size:16px;flex:1}
-.list{flex:1;min-height:0;overflow-y:auto}
-.row{font:inherit;width:100%;display:flex;align-items:center;gap:14px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);background:var(--card);color:inherit;text-align:left;cursor:pointer}
-.row:hover{background:var(--soft)}.row.on{background:var(--sel)}
-.th{width:48px;height:48px;border-radius:8px;background:var(--soft);flex:none;display:grid;place-items:center;overflow:hidden}
-.th canvas,.th img{width:100%;height:100%;object-fit:contain}
-.row .n{flex:1;min-width:0}.row .n b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tag{font:600 11px ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:var(--soft);color:var(--mut)}
-.empty{padding:24px;text-align:center}
-aside{min-height:0;overflow:hidden;display:flex;flex-direction:column}
-.pv{flex:1;min-height:200px;background:var(--soft);display:grid;place-items:center;position:relative}
-.pv canvas{position:absolute;inset:0;width:100%;height:100%}
-.info{flex:none;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
-.info h3{margin:0;font-size:18px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sw{display:flex;gap:4px;flex-wrap:wrap;max-width:50%;justify-content:flex-end}.sw i{width:16px;height:16px;border-radius:50%;border:1px solid var(--line)}
-.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.facts div{background:var(--soft);border-radius:10px;padding:6px 10px;min-width:0}
-.facts small{display:block;font-size:12px;color:var(--mut)}
-.flex{display:flex;gap:8px;align-items:center}
-button,.btn{font:inherit;font-weight:500;padding:9px 14px;border-radius:10px;border:1px solid transparent;background:var(--acc);color:var(--on);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+/* =====================================================================
+   Colors
+   Light theme by default; html.dark switches to the dark theme
+   (set by applyTheme() in the script above).
+   ===================================================================== */
 
-button.tb{background:none;border:0;padding:6px;color:#fafaf9;border-radius:8px;display:grid}button.tb:hover{background:#292524}
-button.ghost{background:var(--soft);color:var(--fg)}
-button.danger{background:transparent;color:var(--bad);border-color:var(--line)}
-button.link{background:none;padding:4px 0;color:var(--acc);border:0;font-size:13px}
-button:disabled,.btn.off{opacity:.45;pointer-events:none}
-input{font:inherit;width:100%;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit}
-input:focus{outline:2px solid var(--acc);outline-offset:-1px}
-footer{flex:none;min-height:40px;padding:6px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut);border-top:1px solid var(--line);background:var(--card)}
-footer .sp{flex:1}
-.code{font:700 15px ui-monospace,monospace;letter-spacing:.1em;color:var(--fg)}
-.login{padding:16px}
-.ok{color:var(--ok)}.err{color:var(--bad)}.warn{color:var(--warn)}
-.hidden{display:none!important}
+:root {
+  color-scheme: light;
+  --page: #fafaf9;            /* page background */
+  --surface: #fff;            /* cards, panels, list rows */
+  --surface-soft: #f5f5f4;    /* subtle fills: thumbnails, fact boxes */
+  --text: #1c1917;
+  --text-muted: #57534e;
+  --border: #e7e5e4;
+  --accent: #0f766e;          /* buttons, links, progress bar */
+  --on-accent: #fff;          /* text on accent-colored buttons */
+  --selected: #f0fdfa;        /* selected row, drop zone while dragging */
+  --header: #1c1917;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #b91c1c;
+}
+
+html.dark {
+  color-scheme: dark;
+  --page: #0f0f0e;
+  --surface: #1a1918;
+  --surface-soft: #242220;
+  --text: #f5f5f4;
+  --text-muted: #a8a29e;
+  --border: #2c2a28;
+  --accent: #2dd4bf;
+  --on-accent: #042f2e;
+  --selected: #12302c;
+  --header: #000;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+}
+
+/* =====================================================================
+   Page layout
+   ===================================================================== */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--page);
+  color: var(--text);
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ---------- Header ---------- */
+
+header {
+  flex: none;
+  height: 60px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--header);
+  color: #fafaf9;
+}
+
+header h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logo {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent);
+  display: grid;
+  place-items: center;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: #292524;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #a8a29e;
+}
+.status-dot.good    { background: #4ade80; }
+.status-dot.warning { background: #fbbf24; }
+.status-dot.error   { background: #f87171; }
+
+/* ---------- Stat cards ---------- */
+
+.stats {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px 24px;
+}
+
+.stat,
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.stat {
+  min-width: 0;
+  padding: 10px 14px;
+}
+
+.stat b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stat small,
+.muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.stat small {
+  display: block;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "28.1 GB free" on the left, "of 28.9 GB" on the right; wraps on phones. */
+.stat .bar-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.bar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--surface-soft);
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  min-width: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.4s;
+}
+
+/* ---------- Main area: design list on the left, preview on the right ---------- */
+
+.main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 20px;
+  padding: 0 24px 16px;
+}
+
+.column {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* =====================================================================
+   Sending designs
+   ===================================================================== */
+
+.drop-zone {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border: 2px dashed var(--text-muted);
+  border-radius: 14px;
+  background: var(--surface);
+  transition: 0.15s;
+}
+
+.drop-zone.dragging {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.drop-zone > .muted {
+  flex: 1;
+}
+
+.send-to {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Touch screens can't drag files: no drop hint, a full-width button instead. */
+@media (pointer: coarse) {
+  .drop-zone {
+    border: 1px solid var(--border);
+  }
+  .drop-zone > .muted {
+    display: none;
+  }
+  #uploadButton {
+    flex: 1;
+    justify-content: center;
+  }
+  .send-to {
+    flex: 1;
+  }
+  .send-to select {
+    flex: 1;
+    max-width: none;
+  }
+}
+
+select {
+  max-width: 260px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+/* Files being sent, each with a small preview and its status. */
+.upload-queue {
+  flex: none;
+  max-height: 30%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.upload-queue li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+
+.upload-queue canvas {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+}
+
+.upload-queue .name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* =====================================================================
+   Design list
+   ===================================================================== */
+
+.list-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.list-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+}
+
+#search {
+  max-width: 200px;
+}
+
+.design-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.design-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.design-row:hover {
+  background: var(--surface-soft);
+}
+
+.design-row.selected {
+  background: var(--selected);
+}
+
+.thumb {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.thumb canvas,
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.design-row .name {
+  flex: 1;
+  min-width: 0;
+}
+
+.design-row .name b {
+  display: block;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-type {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font: 600 11px ui-monospace, monospace;
+}
+
+.empty-message {
+  padding: 24px;
+  text-align: center;
+}
+
+/* =====================================================================
+   Preview panel
+   ===================================================================== */
+
+aside {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.preview {
+  flex: 1;
+  min-height: 200px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--surface-soft);
+}
+
+.preview canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.design-info {
+  flex: none;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.design-info h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#downloadButton {
+  flex: 1;
+}
+
+/* One dot per thread color. */
+.swatches {
+  max-width: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.swatches i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+}
+
+/* Size, stitches and colors. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.facts div {
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.facts small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* =====================================================================
+   Buttons and inputs
+   ===================================================================== */
+
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* The sun/moon button in the header. */
+button.theme-toggle {
+  display: grid;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #fafaf9;
+}
+
+button.theme-toggle:hover {
+  background: #292524;
+}
+
+button.secondary {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+button.danger {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--danger);
+}
+
+button.link {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+button:disabled,
+.button.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+input {
+  width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* =====================================================================
+   Footer
+   ===================================================================== */
+
+footer {
+  flex: none;
+  min-height: 40px;
+  padding: 6px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+footer .spacer {
+  flex: 1;
+}
+
+.access-code {
+  color: var(--text);
+  font: 700 15px ui-monospace, monospace;
+  letter-spacing: 0.1em;
+}
+
+.pair-panel {
+  padding: 16px;
+}
+
+.pair-form {
+  margin-top: 10px;
+}
+
+/* =====================================================================
+   Status text and helpers
+   ===================================================================== */
+
+.text-success { color: var(--success); }
+.text-warning { color: var(--warning); }
+.text-error   { color: var(--danger); }
+
+.hidden {
+  display: none !important;
+}
+
+/* =====================================================================
+   Screen sizes
+   ===================================================================== */
+
 /* Desktop: the app fills the window and never scrolls; only the design list does. */
-@media(min-width:900px) and (min-height:560px){html,body{height:100%;overflow:hidden}.app{height:100vh;min-height:0}}
-@media(max-width:899px),(max-height:559px){.main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.list{max-height:none;overflow:visible}.pv{min-height:0;aspect-ratio:1}header .pill span{display:none}#search{max-width:140px!important}}
+@media (min-width: 900px) and (min-height: 560px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+  .app {
+    height: 100vh;
+    min-height: 0;
+  }
+}
+
+/* Phones and small windows: one column that scrolls as a whole. */
+@media (max-width: 899px), (max-height: 559px) {
+  .main {
+    grid-template-columns: 1fr;
+  }
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .design-list {
+    max-height: none;
+    overflow: visible;
+  }
+  .preview {
+    min-height: 0;
+    aspect-ratio: 1;
+  }
+  .status-pill span {
+    display: none;
+  }
+  #search {
+    max-width: 140px;
+  }
+}
 </style>
 </head>
 <body>
@@ -91,57 +672,57 @@ footer .sp{flex:1}
 <header>
   <div class="logo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 20 18 6m0 0 2-2m-2 2-1-1m1 1 1 1M7 13c3-1 6 2 9-1"/></svg></div>
   <h1 id="deviceName">Embroidery Connect</h1>
-  <button class="tb" id="themeButton" aria-label="Theme"></button>
-  <span class="pill"><i class="dot" id="statusDot"></i><span id="statusText">Connecting…</span></span>
+  <button class="theme-toggle" id="themeButton" aria-label="Theme"></button>
+  <span class="status-pill"><i class="status-dot" id="statusDot"></i><span id="statusText">Connecting…</span></span>
 </header>
 
 <div class="stats">
-  <div class="stat"><small>Storage space</small><b id="storageUsed">–</b><div class="bar"><i id="storageBar"></i></div><small class="split"><span id="storageFree"></span><span id="storageTotal"></span></small></div>
+  <div class="stat"><small>Storage space</small><b id="storageUsed">–</b><div class="bar"><i id="storageBar"></i></div><small class="bar-labels"><span id="storageFree"></span><span id="storageTotal"></span></small></div>
   <div class="stat"><small>Storage</small><b id="storageType">–</b><small id="storageInfo"></small></div>
   <div class="stat"><small>Address</small><b id="address">–</b><small id="hostname"></small></div>
   <div class="stat"><small>Uptime</small><b id="uptime">–</b><small id="lastStart"></small></div>
 </div>
 
 <div class="main">
-  <section class="col">
-    <div id="pairPanel" class="panel login hidden">
-      <b>Pair with this stick.</b> <span class="mut">Press its button once and the code fills in by itself, or type it.</span>
-      <div class="flex" style="margin-top:10px"><input id="codeInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8-digit code" aria-label="Access code"><button id="pairButton">Pair</button></div>
-      <div id="pairMessage" class="err"></div>
+  <section class="column">
+    <div id="pairPanel" class="panel pair-panel hidden">
+      <b>Pair with this stick.</b> <span class="muted">Press its button once and the code fills in by itself, or type it.</span>
+      <div class="inline pair-form"><input id="codeInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8-digit code" aria-label="Access code"><button id="pairButton">Pair</button></div>
+      <div id="pairMessage" class="text-error"></div>
     </div>
-    <div class="drop" id="dropZone">
+    <div class="drop-zone" id="dropZone">
       <button id="uploadButton"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"/></svg>Upload Design</button>
-      <span class="mut">or drop design files here</span>
-      <label class="to"><span class="mut">Send to</span><select id="destination"></select></label>
+      <span class="muted">or drop design files here</span>
+      <label class="send-to"><span class="muted">Send to</span><select id="destination"></select></label>
       <input id="filePicker" type="file" multiple class="hidden">
     </div>
-    <ul class="queue" id="uploadQueue"></ul>
-    <div class="head"><h2>Designs on the stick <span class="mut" id="designCount"></span></h2>
-      <input id="search" placeholder="Search designs" aria-label="Search designs" style="max-width:200px">
-      <button class="ghost" id="refreshButton" aria-label="Refresh" title="Refresh">↻</button></div>
-    <div class="panel list" id="designList"><div class="empty mut" id="listMessage">Loading…</div></div>
+    <ul class="upload-queue" id="uploadQueue"></ul>
+    <div class="list-header"><h2>Designs on the stick <span class="muted" id="designCount"></span></h2>
+      <input id="search" placeholder="Search designs" aria-label="Search designs">
+      <button class="secondary" id="refreshButton" aria-label="Refresh" title="Refresh">↻</button></div>
+    <div class="panel design-list" id="designList"><div class="empty-message muted" id="listMessage">Loading…</div></div>
   </section>
 
   <aside class="panel" id="previewPanel">
-    <div class="pv"><canvas id="previewCanvas"></canvas><span class="mut" id="previewMessage">Pick a design to preview it</span></div>
-    <div class="info">
-      <div class="flex"><h3 id="designName">No design selected</h3><div class="sw" id="designColors"></div></div>
+    <div class="preview"><canvas id="previewCanvas"></canvas><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
+    <div class="design-info">
+      <div class="inline"><h3 id="designName">No design selected</h3><div class="swatches" id="designColors"></div></div>
       <div class="facts"><div><small>Size</small><b id="designSize">–</b></div><div><small>Stitches</small><b id="designStitches">–</b></div><div><small>Colors</small><b id="designColorCount">–</b></div></div>
-      <div class="flex"><a class="btn off" id="downloadButton" style="flex:1">Download</a><button class="danger" id="deleteButton" disabled>Delete</button></div>
+      <div class="inline"><a class="button disabled" id="downloadButton">Download</a><button class="danger" id="deleteButton" disabled>Delete</button></div>
     </div>
   </aside>
 </div>
 
 <footer>
   <span>Thread colors are approximate. Opening the drive briefly takes it from the machine.</span>
-  <span class="sp"></span>
+  <span class="spacer"></span>
   <span id="deviceMessage"></span>
-  <span id="codeDisplay" class="hidden">Code <span class="code" id="codeValue"></span></span>
+  <span id="codeDisplay" class="hidden">Code <span class="access-code" id="codeValue"></span></span>
   <button class="link" id="showCodeButton">Access code</button>
   <button class="link" id="rescanButton">Rescan drive</button>
   <button class="link" id="forgetWifiButton">Forget Wi-Fi</button>
   <button class="link hidden" id="formatButton">Format drive</button>
-  <span id="formatWarning" class="warn hidden">Drive is FAT12, which some machines can't read.</span>
+  <span id="formatWarning" class="text-warning hidden">Drive is FAT12, which some machines can't read.</span>
 </footer>
 </div>
 
@@ -503,7 +1084,7 @@ async function loadStatus() {
   try {
     const s = await (await fetch("/api/status")).json();
     const storageBroken = s.storageOk === false;
-    byId("statusDot").className = "dot " + (storageBroken ? "bad" : s.usbHost ? "ok" : "warn");
+    byId("statusDot").className = "status-dot " + (storageBroken ? "error" : s.usbHost ? "good" : "warning");
     byId("statusText").textContent =
       storageBroken ? "Storage error" : s.busy ? "Drive in use" : s.usbHost ? "Machine attached" : "No machine";
     byId("deviceName").textContent = s.name || "Embroidery Connect";
@@ -516,7 +1097,7 @@ async function loadStatus() {
     byId("formatWarning").classList.toggle("hidden", !s.formatRecommended);
     byId("formatButton").classList.toggle("hidden", !storageBroken && !s.formatRecommended);
   } catch (error) {
-    byId("statusDot").className = "dot bad";
+    byId("statusDot").className = "status-dot error";
     byId("statusText").textContent = "Offline";
   }
 }
@@ -563,7 +1144,7 @@ async function loadNextThumbnail() {
   thumbnailBusy = true;
   const row = thumbnailQueue.shift();
   const file = rowFiles.get(row);
-  const thumb = row.querySelector(".th");
+  const thumb = row.querySelector(".thumb");
   const storageKey = "ec-th:" + file.path + "|" + file.size;
   try {
     const saved = localStorage.getItem(storageKey);
@@ -600,12 +1181,12 @@ function renderList() {
     const extension = (name.split(".").pop() || "").toUpperCase();
 
     const row = document.createElement("button");
-    row.className = "row" + (selected && selected.path === file.path ? " on" : "");
-    row.innerHTML = '<span class="th"></span><span class="n"><b></b><span class="mut"></span></span><span class="tag"></span>';
-    row.querySelector(".th").textContent = extension.slice(0, 4);
+    row.className = "design-row" + (selected && selected.path === file.path ? " selected" : "");
+    row.innerHTML = '<span class="thumb"></span><span class="name"><b></b><span class="muted"></span></span><span class="file-type"></span>';
+    row.querySelector(".thumb").textContent = extension.slice(0, 4);
     row.querySelector("b").textContent = name;
-    row.querySelector(".mut").textContent = formatBytes(file.size) + (folder ? " · " + folder : "");
-    row.querySelector(".tag").textContent = extension;
+    row.querySelector(".muted").textContent = formatBytes(file.size) + (folder ? " · " + folder : "");
+    row.querySelector(".file-type").textContent = extension;
     row.onclick = () => selectFile(file, row);
     list.appendChild(row);
 
@@ -615,7 +1196,7 @@ function renderList() {
 
   if (!shown.length) {
     const message = document.createElement("div");
-    message.className = "empty mut";
+    message.className = "empty-message muted";
     message.id = "listMessage";
     message.textContent = files.length ? "No designs match." : "No designs yet. Upload some above.";
     list.appendChild(message);
@@ -623,7 +1204,7 @@ function renderList() {
 }
 
 function showListError(text) {
-  byId("designList").innerHTML = '<div class="empty err" id="listMessage"></div>';
+  byId("designList").innerHTML = '<div class="empty-message text-error" id="listMessage"></div>';
   byId("listMessage").textContent = text;
 }
 
@@ -686,14 +1267,14 @@ function clearSelection() {
   byId("designColors").textContent = "";
   setFacts("–", "–", "–");
   setPreviewMessage("Pick a design to preview it");
-  byId("downloadButton").classList.add("off");
+  byId("downloadButton").classList.add("disabled");
   byId("deleteButton").disabled = true;
 }
 
 async function selectFile(file, row) {
   selected = file;
-  document.querySelectorAll(".row.on").forEach((other) => other.classList.remove("on"));
-  if (row) row.classList.add("on");
+  document.querySelectorAll(".design-row.selected").forEach((other) => other.classList.remove("selected"));
+  if (row) row.classList.add("selected");
 
   previewDesign = null;
   drawPreview();
@@ -701,7 +1282,7 @@ async function selectFile(file, row) {
   byId("designColors").textContent = "";
   setFacts("…", "…", "…");
   setPreviewMessage("Loading…");
-  byId("downloadButton").classList.add("off");
+  byId("downloadButton").classList.add("disabled");
   byId("deleteButton").disabled = false;
   if (window.innerWidth < 900) byId("previewPanel").scrollIntoView({ behavior: "smooth" });
 
@@ -720,7 +1301,7 @@ async function selectFile(file, row) {
   const download = byId("downloadButton");
   download.href = URL.createObjectURL(new Blob([result.buffer]));
   download.download = fileName(file.path);
-  download.classList.remove("off");
+  download.classList.remove("disabled");
 
   const design = result.design;
   if (!design) {
@@ -764,7 +1345,7 @@ byId("refreshButton").onclick = () => {
 
 /** Sends one file. If it already exists, offers a Replace button on its row. */
 async function sendFile(file, path, replace, row, status) {
-  status.className = "mut";
+  status.className = "muted";
   status.textContent = "Sending…";
   try {
     const response = await api("/files?path=" + encodeURIComponent(path) + (replace ? "&replace=1" : ""), {
@@ -773,11 +1354,11 @@ async function sendFile(file, path, replace, row, status) {
       headers: { "Content-Type": "application/octet-stream" },
     });
     if (response.ok) {
-      status.className = "ok";
+      status.className = "text-success";
       status.textContent = "Sent ✓";
       return;
     }
-    status.className = "err";
+    status.className = "text-error";
     status.textContent = response.status === 409 ? "Already there" : await errorText(response);
     if (response.status === 409) {
       const replaceButton = document.createElement("button");
@@ -791,7 +1372,7 @@ async function sendFile(file, path, replace, row, status) {
       row.appendChild(replaceButton);
     }
   } catch (error) {
-    status.className = "err";
+    status.className = "text-error";
     status.textContent = "Connection lost";
   }
 }
@@ -818,7 +1399,7 @@ async function uploadFiles(fileList) {
     const name = document.createElement("span");
     const status = document.createElement("span");
     preview.width = preview.height = 64;
-    name.className = "n";
+    name.className = "name";
     name.textContent = path;
     row.append(preview, name, status);
     queue.appendChild(row);
@@ -844,12 +1425,12 @@ byId("uploadButton").onclick = () => byId("filePicker").click();
 const dropZone = byId("dropZone");
 dropZone.ondragover = (event) => {
   event.preventDefault();
-  dropZone.classList.add("on");
+  dropZone.classList.add("dragging");
 };
-dropZone.ondragleave = () => dropZone.classList.remove("on");
+dropZone.ondragleave = () => dropZone.classList.remove("dragging");
 dropZone.ondrop = (event) => {
   event.preventDefault();
-  dropZone.classList.remove("on");
+  dropZone.classList.remove("dragging");
   uploadFiles(event.dataTransfer.files);
 };
 
