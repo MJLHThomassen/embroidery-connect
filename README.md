@@ -200,9 +200,9 @@ ZigZag Studio's "local connection" sends designs straight to the stick over your
 
    <img src="docs/zigzag/07-sent.png" width="420" alt="The same row after the design was sent">
 
-6. To rename a stick, assign it to another machine, list or delete its files (**Files…**), or remove it (**Remove…**), open **Settings**, then **ZigZag Connect**, then **Local sticks**. Listing files briefly removes the drive from the machine.
+6. To rename a stick, assign it to another machine, list or delete its files (**Files…**), or remove it (**Remove…**), open **Settings**, then **Local Connection**. Listing files briefly removes the drive from the machine.
 
-   <img src="docs/zigzag/08-settings.png" width="420" alt="Local sticks in Settings">
+   <img src="docs/zigzag/08-settings.png" width="420" alt="The Local Connection page in Settings">
 
 ## Manager page
 
