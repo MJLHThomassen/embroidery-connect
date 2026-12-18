@@ -37,6 +37,7 @@ systemDark.onchange = applyTheme;
   --success: #15803d;
   --warning: #b45309;
   --danger: #b91c1c;
+  --on-danger: #fff;          /* text on red buttons */
 }
 
 html.dark {
@@ -54,6 +55,7 @@ html.dark {
   --success: #4ade80;
   --warning: #fbbf24;
   --danger: #f87171;
+  --on-danger: #450a0a;
 }
 
 /* =====================================================================
@@ -363,7 +365,8 @@ select {
   background: var(--surface-soft);
 }
 
-.design-row.selected {
+.design-row.selected,
+.design-row.checked {
   background: var(--selected);
 }
 
@@ -450,7 +453,10 @@ button.row-delete:hover {
   display: none;
 }
 
-/* Checkboxes shown while selecting several designs. */
+/*
+ * Each row has a checkbox for selecting several designs. It only shows when
+ * you hover the row, once anything is checked, or always on touch screens.
+ */
 input.row-check {
   flex: none;
   width: 18px;
@@ -461,15 +467,60 @@ input.row-check {
   cursor: pointer;
 }
 
+.design-list .row-check {
+  visibility: hidden;
+}
+
+.design-list.selecting .row-check,
+.design-row:hover .row-check,
+.folder-row:hover .row-check,
+.row-check:focus-visible {
+  visibility: visible;
+}
+
+@media (pointer: coarse) {
+  .design-list .row-check {
+    visibility: visible;
+  }
+}
+
+/* "[ ] 2 selected · Select all 9 · Delete 2 · ✕", shown in place of the header. */
+.list-header,
+.selection-bar {
+  min-height: 40px;
+}
+
 .selection-bar {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 6px 6px 14px;
+  gap: 12px;
+  padding: 0 4px 0 15px; /* lines the checkbox up with the row checkboxes */
   border-radius: 12px;
   background: var(--selected);
-  font-weight: 500;
+}
+
+.selection-bar .spacer {
+  flex: 1;
+}
+
+.selection-bar > * {
+  white-space: nowrap;
+}
+
+button.danger-filled {
+  padding: 6px 14px;
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+button.clear-selection {
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
 }
 
 .thumb {
@@ -766,6 +817,9 @@ footer .spacer {
   .status-pill span {
     display: none;
   }
+  .selection-bar {
+    gap: 8px;
+  }
   /* Search gets its own full-width line under the heading. */
   .list-header {
     flex-wrap: wrap;
@@ -807,15 +861,17 @@ footer .spacer {
       <input id="filePicker" type="file" multiple class="hidden">
     </div>
     <ul class="upload-queue" id="uploadQueue"></ul>
-    <div class="list-header"><h2>Stored Designs <span class="muted" id="designCount"></span></h2>
+    <div class="list-header" id="listHeader"><h2>Stored Designs <span class="muted" id="designCount"></span></h2>
       <input id="search" placeholder="Search designs" aria-label="Search designs">
-      <button class="secondary" id="selectButton">Select</button>
       <button class="secondary" id="refreshButton" aria-label="Refresh" title="Refresh">↻</button></div>
+    <!-- Replaces the header above while any design is checked. -->
     <div class="selection-bar hidden" id="selectionBar">
-      <span id="selectionCount">0 selected</span>
+      <input type="checkbox" class="row-check" id="selectAllBox" aria-label="Select all designs">
+      <b id="selectionCount">0 selected</b>
+      <button class="link" id="selectAllButton">Select all</button>
       <span class="spacer"></span>
-      <button class="danger" id="deleteSelectedButton" disabled>Delete</button>
-      <button class="secondary" id="doneSelectingButton">Done</button>
+      <button class="danger-filled" id="deleteSelectedButton">Delete</button>
+      <button class="clear-selection" id="clearSelectionButton" aria-label="Clear selection" title="Clear selection">✕</button>
     </div>
     <div class="panel design-list" id="designList"><div class="empty-message muted" id="listMessage">Loading…</div></div>
   </section>
@@ -1294,9 +1350,19 @@ function setFolderOpen(path, open) {
   renderList();
 }
 
-// Selecting several designs to delete them at once.
-let selectMode = false;
+// Designs checked for deleting several at once. Checking any design switches
+// the list into selecting: row clicks then check rows instead of previewing.
 const checkedPaths = new Set();
+const isSelecting = () => checkedPaths.size > 0;
+let shownFiles = []; // the files the list shows right now (after search)
+
+function setChecked(paths, checked) {
+  for (const path of paths) {
+    if (checked) checkedPaths.add(path);
+    else checkedPaths.delete(path);
+  }
+  renderList();
+}
 
 const ICONS = {
   chevron: '<svg class="chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
@@ -1360,19 +1426,13 @@ function folderRow(folder, depth, open) {
   row.querySelector(".muted").textContent = contents.length + (contents.length === 1 ? " design" : " designs");
   row.onclick = () => setFolderOpen(folder.path, !open);
 
-  if (selectMode) {
-    // The folder's checkbox selects or clears everything inside it.
-    const checkedCount = contents.filter((file) => checkedPaths.has(file.path)).length;
-    const box = makeCheckbox("Select everything in " + folder.path, checkedCount === contents.length, (checked) => {
-      for (const file of contents) {
-        if (checked) checkedPaths.add(file.path);
-        else checkedPaths.delete(file.path);
-      }
-      renderList();
-    });
-    box.indeterminate = checkedCount > 0 && checkedCount < contents.length;
-    row.prepend(box);
-  }
+  // The folder's checkbox checks or clears everything inside it.
+  const checkedCount = contents.filter((file) => checkedPaths.has(file.path)).length;
+  const box = makeCheckbox("Select everything in " + folder.path, checkedCount === contents.length, (checked) =>
+    setChecked(contents.map((file) => file.path), checked)
+  );
+  box.indeterminate = checkedCount > 0 && checkedCount < contents.length;
+  row.prepend(box);
   return row;
 }
 
@@ -1402,17 +1462,10 @@ function fileRow(file, depth) {
     deleteFiles([file.path]);
   };
 
-  if (selectMode) {
-    const toggle = (checked) => {
-      if (checked) checkedPaths.add(file.path);
-      else checkedPaths.delete(file.path);
-      renderList();
-    };
-    row.prepend(makeCheckbox("Select " + name, checkedPaths.has(file.path), toggle));
-    row.onclick = () => toggle(!checkedPaths.has(file.path));
-  } else {
-    row.onclick = () => selectFile(file, row);
-  }
+  const isChecked = checkedPaths.has(file.path);
+  row.classList.toggle("checked", isChecked);
+  row.prepend(makeCheckbox("Select " + name, isChecked, (checked) => setChecked([file.path], checked)));
+  row.onclick = () => (isSelecting() ? setChecked([file.path], !isChecked) : selectFile(file, row));
 
   rowFiles.set(row, file);
   if (DESIGN_EXTENSION.test(name)) thumbnailWatcher.observe(row);
@@ -1438,11 +1491,12 @@ function renderList() {
   const list = byId("designList");
   const scrollTop = list.scrollTop;
   list.textContent = "";
-  list.classList.toggle("selecting", selectMode);
+  list.classList.toggle("selecting", isSelecting());
   thumbnailQueue.length = 0;
   rowFiles.clear();
 
   const shown = files.filter((file) => file.path.toLowerCase().includes(query));
+  shownFiles = shown;
   addTreeRows(list, buildTree(shown), 0, query !== "");
   list.scrollTop = scrollTop;
 
@@ -1457,15 +1511,24 @@ function renderList() {
 }
 
 function updateSelectionBar() {
-  byId("selectionBar").classList.toggle("hidden", !selectMode);
-  byId("selectButton").classList.toggle("hidden", selectMode);
-  byId("selectionCount").textContent = checkedPaths.size + " selected";
-  byId("deleteSelectedButton").textContent = checkedPaths.size ? "Delete " + checkedPaths.size : "Delete";
-  byId("deleteSelectedButton").disabled = checkedPaths.size === 0;
+  const count = checkedPaths.size;
+  const allShownChecked = shownFiles.length > 0 && shownFiles.every((file) => checkedPaths.has(file.path));
+  byId("listHeader").classList.toggle("hidden", count > 0);
+  byId("selectionBar").classList.toggle("hidden", count === 0);
+  byId("selectionCount").textContent = count + " selected";
+  byId("selectAllButton").textContent = "Select all " + shownFiles.length;
+  byId("selectAllButton").classList.toggle("hidden", allShownChecked);
+  byId("selectAllBox").checked = allShownChecked;
+  byId("selectAllBox").indeterminate = count > 0 && !allShownChecked;
+  byId("deleteSelectedButton").textContent = "Delete " + count;
 }
 
-function setSelectMode(on) {
-  selectMode = on;
+/** Checks every design the list shows (only the matches while searching). */
+function selectAllShown() {
+  setChecked(shownFiles.map((file) => file.path), true);
+}
+
+function clearChecked() {
   checkedPaths.clear();
   renderList();
 }
@@ -1491,12 +1554,25 @@ async function deleteFiles(paths) {
   if (failures.length) alert("Some designs could not be deleted:\n" + failures.join("\n"));
 }
 
-byId("selectButton").onclick = () => setSelectMode(true);
-byId("doneSelectingButton").onclick = () => setSelectMode(false);
-byId("deleteSelectedButton").onclick = async () => {
-  await deleteFiles([...checkedPaths]);
-  if (!checkedPaths.size) setSelectMode(false);
+byId("selectAllButton").onclick = selectAllShown;
+byId("selectAllBox").onchange = function () {
+  if (this.checked) selectAllShown();
+  else clearChecked();
 };
+byId("clearSelectionButton").onclick = clearChecked;
+byId("deleteSelectedButton").onclick = () => deleteFiles([...checkedPaths]);
+
+// Keyboard: Ctrl+A (Cmd+A on a Mac) checks every design, Escape clears.
+// Text boxes keep their normal Ctrl+A.
+document.addEventListener("keydown", (event) => {
+  if (event.target.closest("input, textarea, select")) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+    event.preventDefault();
+    selectAllShown();
+  } else if (event.key === "Escape" && isSelecting()) {
+    clearChecked();
+  }
+});
 
 function showListError(text) {
   byId("designList").innerHTML = '<div class="empty-message text-error" id="listMessage"></div>';
