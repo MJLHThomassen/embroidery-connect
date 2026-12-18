@@ -796,7 +796,7 @@ footer .spacer {
 <div class="main">
   <section class="column">
     <div id="pairPanel" class="panel pair-panel hidden">
-      <b>Pair with this stick.</b> <span class="muted">Press its button once and the code fills in by itself, or type it.</span>
+      <b>Pair with this device.</b> <span class="muted">Press its button once and the code fills in by itself, or type it.</span>
       <div class="inline pair-form"><input id="codeInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8-digit code" aria-label="Access code"><button id="pairButton">Pair</button></div>
       <div id="pairMessage" class="text-error"></div>
     </div>
@@ -1137,7 +1137,7 @@ function drawDesign(canvas, design) {
 }
 
 // =====================================================================
-// Talking to the stick
+// Talking to the device
 // =====================================================================
 
 let codePoller = null;
@@ -1163,14 +1163,14 @@ async function errorText(response) {
 }
 
 /**
- * Shows the pairing panel. While it is open, the page watches the stick's
- * status: pressing the stick's button reveals the code there for a moment.
+ * Shows the pairing panel. While it is open, the page watches the device's
+ * status: pressing the device's button reveals the code there for a moment.
  */
 function showPairing(message) {
   byId("pairPanel").classList.remove("hidden");
   byId("pairMessage").textContent = message || "";
   byId("codeDisplay").classList.add("hidden");
-  byId("listMessage").textContent = "Pair with the stick to see its designs.";
+  byId("listMessage").textContent = "Pair with the device to see its designs.";
   if (codePoller) return;
   codePoller = setInterval(async () => {
     try {
@@ -1223,11 +1223,11 @@ async function loadStatus() {
 // Design list
 // =====================================================================
 
-let files = [];          // every file on the stick: { path, size }
+let files = [];          // every file on the device: { path, size }
 let selected = null;     // the file shown in the preview panel
 const downloads = {};    // "path|size" -> { buffer, design }, so each file downloads once
 
-/** Downloads a file from the stick (once) and reads it as a design. */
+/** Downloads a file from the device (once) and reads it as a design. */
 async function getDesign(file) {
   const key = file.path + "|" + file.size;
   if (!downloads[key]) {
@@ -1525,7 +1525,7 @@ async function loadFiles() {
     renderList();
     byId("designCount").textContent = "· " + files.length + (data.truncated ? "+" : "");
   } catch (error) {
-    showListError("Stick unreachable.");
+    showListError("Device unreachable.");
   }
 }
 
@@ -1697,7 +1697,7 @@ async function uploadFiles(fileList) {
     row.append(preview, name, status);
     queue.appendChild(row);
 
-    // The preview is drawn from the local file, so it costs the stick nothing.
+    // The preview is drawn from the local file, so it costs the device nothing.
     file.arrayBuffer().then((buffer) => {
       const design = readDesign(file.name, buffer);
       if (design) drawDesign(preview, design);
@@ -1727,7 +1727,7 @@ dropZone.ondrop = (event) => {
   uploadFiles(event.dataTransfer.files);
 };
 
-// "Send to" menu: Automatic, the top level, every folder already on the stick,
+// "Send to" menu: Automatic, the top level, every folder already on the device,
 // or a new folder typed by the user.
 let chosenDestination = "auto";
 
@@ -1790,7 +1790,7 @@ async function deviceAction(path, confirmText, doneText) {
     loadStatus();
     return true;
   } catch (error) {
-    message.textContent = "Stick unreachable.";
+    message.textContent = "Device unreachable.";
     return false;
   }
 }
@@ -1801,8 +1801,8 @@ byId("rescanButton").onclick = () =>
 byId("forgetWifiButton").onclick = () =>
   deviceAction(
     "/api/forget-wifi",
-    "Forget the saved Wi-Fi network? The stick restarts in setup mode.",
-    "Restarting in setup mode. Join the stick's Wi-Fi to set it up again."
+    "Forget the saved Wi-Fi network? The device restarts in setup mode.",
+    "Restarting in setup mode. Join the device's Wi-Fi to set it up again."
   );
 
 byId("formatButton").onclick = async () => {
