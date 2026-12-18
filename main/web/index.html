@@ -30,7 +30,7 @@ header h1{margin:0;font-size:18px;flex:1;white-space:nowrap;overflow:hidden;text
 .drop{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;border:2px dashed var(--mut);border-radius:14px;padding:12px 14px;background:var(--card);transition:.15s}
 .drop.on{border-color:var(--acc);background:var(--sel)}
 .drop>.mut{flex:1}.to{display:flex;align-items:center;gap:8px}
-@media(pointer:coarse){.drop{border:1px solid var(--line)}.drop>.mut{display:none}#up{flex:1;justify-content:center}.to{flex:1}.to select{flex:1;max-width:none}}
+@media(pointer:coarse){.drop{border:1px solid var(--line)}.drop>.mut{display:none}#upl{flex:1;justify-content:center}.to{flex:1}.to select{flex:1;max-width:none}}
 select{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;max-width:260px}
 .queue{list-style:none;margin:0;padding:0;flex:none;max-height:30%;overflow-y:auto}
 .queue li{display:flex;align-items:center;gap:10px;padding:4px 0;font-size:14px}
@@ -100,7 +100,7 @@ footer .sp{flex:1}
       <div id="codeMsg" class="err"></div>
     </div>
     <div class="drop" id="drop">
-      <button id="up"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"/></svg>Upload Design</button>
+      <button id="upl"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"/></svg>Upload Design</button>
       <span class="mut">or drop design files here</span>
       <label class="to"><span class="mut">Send to</span><select id="folder"></select></label>
       <input id="pick" type="file" multiple class="hidden">
@@ -221,7 +221,7 @@ function render(){var q=$("q").value.toLowerCase(),g=$("files"),n=0;g.textConten
     t.className="row"+(cur&&cur.path==f.path?" on":"");t._f=f;t.innerHTML='<span class="th"></span><span class="n"><b></b><span class="mut"></span></span><span class="tag"></span>';
     t.firstChild.textContent=ext.slice(0,4);t.querySelector("b").textContent=nm;t.querySelector(".mut").textContent=fmt(f.size)+(parts.length?" · "+parts.join("/"):"");t.lastChild.textContent=ext;
     t.onclick=function(){select(f,t)};g.appendChild(t);if(EXT.test(nm))io.observe(t)});
-  if(!n){var e=document.createElement("div");e.className="empty mut";e.id="listMsg";e.textContent=files.length?"No designs match.":"No designs yet. Drop some above.";g.appendChild(e)}}
+  if(!n){var e=document.createElement("div");e.className="empty mut";e.id="listMsg";e.textContent=files.length?"No designs match.":"No designs yet. Upload some above.";g.appendChild(e)}}
 function loadFiles(){if(!code()){login();return Promise.resolve()}
   return api("/api/files").then(function(r){if(!r.ok)return errText(r).then(function(m){$("files").innerHTML='<div class="empty err" id="listMsg"></div>';$("listMsg").textContent="Could not list files: "+m});
     return r.json().then(function(d){$("usedT").textContent=fmt(d.total-d.free)+" used";$("free").textContent=fmt(d.free)+" free";$("tot").textContent="of "+fmt(d.total);$("used").style.width=(100-d.free/d.total*100)+"%";
@@ -262,7 +262,7 @@ function upload(list){list=[].slice.call(list);if(!list.length)return;if(!code()
     ch=ch.then(function(){return send(f,p,0,li,st)})});
   ch.then(loadFiles)}
 $("pick").onchange=function(){upload(this.files);this.value=""};
-$("up").onclick=function(){$("pick").click()};
+$("upl").onclick=function(){$("pick").click()};
 /* Send to: Automatic, the top level, every folder already on the stick, or a new one. */
 var fsel=$("folder"),fcur="auto";
 function folders(){var seen={},o=[["auto","Automatic (.jef → EMB/Embf)"],["","Top level of the drive"]];
