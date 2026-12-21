@@ -765,7 +765,8 @@ aside {
 /* Size, stitches and colors. */
 .facts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 8px;
 }
 
@@ -1025,7 +1026,7 @@ footer .spacer {
     <div class="preview"><canvas id="previewCanvas"></canvas><img id="previewImage" class="hidden" alt=""><pre id="previewText" class="hidden"></pre><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
     <div class="design-info">
       <div class="inline"><h3 id="designName">No design selected</h3><div class="swatches" id="designColors"></div></div>
-      <div class="facts"><div><small>Size</small><b id="designSize">–</b></div><div><small>Stitches</small><b id="designStitches">–</b></div><div><small>Colors</small><b id="designColorCount">–</b></div></div>
+      <div class="facts" id="facts"><div><small>Size</small><b>–</b></div><div><small>Stitches</small><b>–</b></div><div><small>Colors</small><b>–</b></div></div>
       <div class="inline"><a class="button disabled" id="downloadButton">Download</a><button class="danger" id="deleteButton" disabled>Delete</button></div>
     </div>
   </aside>
@@ -1645,7 +1646,9 @@ function folderRow(folder, depth, open) {
   makeClickable(row);
   row.innerHTML = ICONS.chevron + ICONS.folder + '<b></b><span class="muted"></span>';
   row.querySelector("b").textContent = fileName(folder.path);
-  row.querySelector(".muted").textContent = contents.length + (contents.length === 1 ? " design" : " designs");
+  const totalSize = contents.reduce((sum, file) => sum + file.size, 0);
+  row.querySelector(".muted").textContent =
+    contents.length + (contents.length === 1 ? " design" : " designs") + " · " + formatBytes(totalSize);
   row.onclick = () => setFolderOpen(folder.path, !open);
 
   // The folder's checkbox checks or clears everything inside it.
@@ -1912,10 +1915,27 @@ function drawPreview() {
 }
 window.addEventListener("resize", drawPreview);
 
-function setFacts(size, stitches, colors) {
-  byId("designSize").textContent = size;
-  byId("designStitches").textContent = stitches;
-  byId("designColorCount").textContent = colors;
+/**
+ * Fills the pills under the preview. Each kind of file gets only the facts
+ * that mean something for it: facts is a list of [label, value] pairs.
+ */
+function setFacts(facts) {
+  byId("facts").replaceChildren(...facts.map(([label, value]) => {
+    const fact = document.createElement("div");
+    fact.innerHTML = "<small></small><b></b>";
+    fact.querySelector("small").textContent = label;
+    fact.querySelector("b").textContent = value;
+    return fact;
+  }));
+}
+
+/** The pills for a file, with every value still unknown ("–", or "…" while loading). */
+function emptyFacts(file, value) {
+  const size = ["File size", formatBytes(file.size)];
+  if (DESIGN_EXTENSION.test(file.path)) return [["Size", value], ["Stitches", value], ["Colors", value]];
+  if (imageType(file.path)) return [["Dimensions", value], size];
+  if (TEXT_EXTENSION.test(file.path)) return [["Lines", value], size];
+  return [size];
 }
 
 function setPreviewMessage(text) {
@@ -1945,7 +1965,7 @@ function clearSelection() {
   showPreviewText(null);
   byId("designName").textContent = "No design selected";
   byId("designColors").textContent = "";
-  setFacts("–", "–", "–");
+  setFacts([["Size", "–"], ["Stitches", "–"], ["Colors", "–"]]);
   setPreviewMessage("Pick a design to preview it");
   byId("downloadButton").classList.add("disabled");
   byId("deleteButton").disabled = true;
@@ -1962,7 +1982,7 @@ async function selectFile(file, row) {
   showPreviewText(null);
   byId("designName").textContent = fileName(file.path);
   byId("designColors").textContent = "";
-  setFacts("…", "…", "…");
+  setFacts(emptyFacts(file, "…"));
   setPreviewMessage("Loading…");
   byId("downloadButton").classList.add("disabled");
   byId("deleteButton").disabled = false;
@@ -1974,7 +1994,7 @@ async function selectFile(file, row) {
   } catch (error) {
     if (selected === file) {
       setPreviewMessage("Could not read the file");
-      setFacts("–", "–", "–");
+      setFacts(emptyFacts(file, "–"));
     }
     return;
   }
@@ -1990,7 +2010,7 @@ async function selectFile(file, row) {
     const { text, cut } = result.text;
     showPreviewText(cut ? text + "\n\n… (only the first 64 KB is shown; download for the rest)" : text);
     const lines = text ? text.split("\n").length - (text.endsWith("\n") ? 1 : 0) : 0;
-    setFacts((cut ? "over " : "") + lines.toLocaleString() + (lines === 1 ? " line" : " lines"), "–", "–");
+    setFacts([["Lines", (cut ? "over " : "") + lines.toLocaleString()], ["File size", formatBytes(file.size)]]);
     return;
   }
 
@@ -2004,7 +2024,7 @@ async function selectFile(file, row) {
       if (selected === file) {
         showPreviewImage(null);
         setPreviewMessage("Could not show this image");
-        setFacts("–", "–", "–");
+        setFacts(emptyFacts(file, "–"));
       }
       return;
     }
@@ -2012,24 +2032,24 @@ async function selectFile(file, row) {
     // An SVG has no fixed pixel size; the browser makes one up when it has none of its own.
     const size = imageType(file.path) === "image/svg+xml" ? "Vector" :
       image.naturalWidth + " × " + image.naturalHeight + " px";
-    setFacts(size, "–", "–");
+    setFacts([["Dimensions", size], ["File size", formatBytes(file.size)]]);
     return;
   }
 
   const design = result.design;
   if (!design) {
     setPreviewMessage("No preview for this format");
-    setFacts("–", "–", "–");
+    setFacts(emptyFacts(file, "–"));
     return;
   }
   setPreviewMessage("");
   previewDesign = design;
   drawPreview();
-  setFacts(
-    (design.width / 10).toFixed(0) + " × " + (design.height / 10).toFixed(0) + " mm",
-    design.stitches.toLocaleString(),
-    design.blocks.length
-  );
+  setFacts([
+    ["Size", (design.width / 10).toFixed(0) + " × " + (design.height / 10).toFixed(0) + " mm"],
+    ["Stitches", design.stitches.toLocaleString()],
+    ["Colors", design.blocks.length],
+  ]);
   for (const block of design.blocks.slice(0, 12)) {
     const swatch = document.createElement("i");
     swatch.style.background = block.color;
