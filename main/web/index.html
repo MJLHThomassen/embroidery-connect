@@ -645,6 +645,12 @@ button.clear-selection {
   overflow: hidden;
 }
 
+/* Thumbnails of designs and pictures share the preview's background; the
+   file-type label of other files keeps the theme's, so it stays readable. */
+.thumb:has(canvas, img) {
+  background: var(--preview-background, var(--surface-soft));
+}
+
 .thumb canvas,
 .thumb img {
   width: 100%;
@@ -695,7 +701,42 @@ aside {
   position: relative;
   display: grid;
   place-items: center;
-  background: var(--surface-soft);
+  /* A color picked with the preview's color button, or the theme's. */
+  background: var(--preview-background, var(--surface-soft));
+}
+
+/* Background color button in the preview's corner. */
+.background-picker {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.background-picker input {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.background-picker input::-webkit-color-swatch-wrapper { padding: 2px; }
+.background-picker input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.background-picker input::-moz-color-swatch { border: 0; border-radius: 50%; }
+
+.background-picker button {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .preview canvas,
@@ -716,6 +757,8 @@ aside {
   position: absolute;
   inset: 0;
   margin: 0;
+  /* Text keeps the theme's background, so a custom color can't make it unreadable. */
+  background: var(--surface-soft);
   padding: 16px;
   overflow: auto;
   font: 12px/1.5 ui-monospace, monospace;
@@ -771,13 +814,13 @@ aside {
 }
 
 /* The sew-out player under a design's preview. */
-/* Buttons and slider on one line, the label under them, so the slider keeps
-   its width while the stitch count grows. */
+/* The label gets a fixed width, measured from the design's final count, so the
+   slider keeps its size while the count grows. */
 .player {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 8px;
+  gap: 8px;
 }
 
 .player input {
@@ -795,8 +838,8 @@ aside {
 }
 
 .player small {
-  grid-column: 1 / -1;
   text-align: right;
+  white-space: nowrap;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1061,7 +1104,7 @@ footer .spacer {
   </section>
 
   <aside class="panel" id="previewPanel">
-    <div class="preview"><canvas id="previewCanvas"></canvas><img id="previewImage" class="hidden" alt=""><pre id="previewText" class="hidden"></pre><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
+    <div class="preview"><canvas id="previewCanvas"></canvas><div class="background-picker" id="backgroundPicker"><button class="hidden" id="backgroundReset" title="Back to the theme's background">Reset</button><input type="color" id="backgroundColor" title="Background color" aria-label="Background color"></div><img id="previewImage" class="hidden" alt=""><pre id="previewText" class="hidden"></pre><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
     <div class="design-info">
       <div class="inline"><h3 id="designName">No design selected</h3><div class="swatches" id="designColors"></div></div>
       <div class="player hidden" id="player">
@@ -1982,6 +2025,24 @@ window.addEventListener("resize", drawPreview);
 // Sew-out player: draws the design stitch by stitch, in sewing order
 // =====================================================================
 
+// The background behind designs and pictures, picked by the user and kept in the
+// browser, so white thread shows up in the light theme and dark thread in the dark.
+function setPreviewBackground(color) {
+  if (color) {
+    localStorage.setItem("ec-background", color);
+    document.documentElement.style.setProperty("--preview-background", color);
+  } else {
+    localStorage.removeItem("ec-background");
+    document.documentElement.style.removeProperty("--preview-background");
+  }
+  byId("backgroundReset").classList.toggle("hidden", !color);
+  byId("backgroundColor").value =
+    color || (document.documentElement.classList.contains("dark") ? "#242220" : "#f5f5f4");
+}
+byId("backgroundColor").oninput = (event) => setPreviewBackground(event.target.value);
+byId("backgroundReset").onclick = () => setPreviewBackground(null);
+setPreviewBackground(localStorage.getItem("ec-background"));
+
 const SEW_OUT_SECONDS = 15; // a whole design plays in about this long, however big
 let playTimer = null;
 
@@ -2027,7 +2088,11 @@ function resetPlayer(design) {
   byId("player").classList.toggle("hidden", !design);
   if (!design) return;
   byId("sewOut").max = design.stitches;
+  // The finished design shows the longest label: size the label to fit it.
+  const label = byId("sewOutLabel");
+  label.style.width = "";
   showSewOut(design.stitches);
+  label.style.width = Math.ceil(label.getBoundingClientRect().width) + "px";
 }
 
 byId("playButton").onclick = () => setPlaying(true);
@@ -2437,6 +2502,7 @@ byId("themeButton").onclick = () => {
   localStorage.setItem("ec-theme", theme);
   applyTheme();
   updateThemeButton();
+  setPreviewBackground(localStorage.getItem("ec-background")); // the picker shows the theme's color
 };
 updateThemeButton();
 
