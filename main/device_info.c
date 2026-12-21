@@ -1,3 +1,7 @@
+/**
+ * @file device_info.c
+ * @brief Writes and restores the read-only info file described in device_info.h.
+ */
 #include "device_info.h"
 
 #include <stdio.h>
@@ -18,19 +22,24 @@
 #include "storage.h"
 #include "wifi_prov.h"
 
-#define INFO_PATH  STORAGE_MOUNT "/" DEVICE_INFO_FILE
-#define INFO_TEMP  STORAGE_MOUNT "/.ec-info.tmp"
-#define INFO_MAX   1024
-#define CHECK_MS   5000
-#define NVS_NS     "device_info"
-#define NVS_KEY    "text"
+#define INFO_PATH  STORAGE_MOUNT "/" DEVICE_INFO_FILE  /**< Full VFS path of the info file. */
+#define INFO_TEMP  STORAGE_MOUNT "/.ec-info.tmp"       /**< Temporary file a new text is written to. */
+#define INFO_MAX   1024                                /**< Largest text the file can hold, in bytes. */
+#define CHECK_MS   5000                                /**< Time between two checks, in milliseconds. */
+#define NVS_NS     "device_info"                       /**< NVS namespace of the saved text. */
+#define NVS_KEY    "text"                              /**< NVS key of the saved text. */
 
 static const char *TAG = "device_info";
 
-// What the drive holds now, as far as this firmware knows; empty until the first check.
+/** @brief What the drive holds now, as far as this firmware knows; empty until the first check. */
 static char s_on_drive[INFO_MAX];
 
-// The last text written is kept in NVS, so the next start can put the file back unchanged.
+/**
+ * @brief Reads the text saved by the last successful write.
+ *
+ * @param buf Receives the text, or an empty string if none was saved or it cannot be read.
+ * @param cap Size of @p buf in bytes.
+ */
 static void load_saved(char *buf, size_t cap)
 {
     buf[0] = 0;
@@ -45,6 +54,13 @@ static void load_saved(char *buf, size_t cap)
     nvs_close(h);
 }
 
+/**
+ * @brief Saves the text just written, so the next start can put the file back unchanged.
+ *
+ * Failures are ignored: the file is then simply written again once the device is online.
+ *
+ * @param text The text that is now on the drive.
+ */
 static void save(const char *text)
 {
     nvs_handle_t h;
@@ -62,7 +78,14 @@ bool device_info_is_path(const char *rel)
     return strcasecmp(rel, DEVICE_INFO_FILE) == 0;
 }
 
-// Windows line endings, so the file reads properly in Notepad on any version of Windows.
+/**
+ * @brief Builds the info file's text from the device's current settings.
+ *
+ * @param buf Receives the text.
+ * @param cap Size of @p buf in bytes.
+ * @return true if the text was built; false while the device is offline, or if the text did not
+ *         fit in @p buf.
+ */
 static bool build(char *buf, size_t cap)
 {
     if (wifi_prov_state() != NET_ONLINE) {
@@ -78,6 +101,7 @@ static bool build(char *buf, size_t cap)
     uint8_t mac[6] = {0};
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
     const char *host = wifi_prov_hostname();
+    // Windows line endings, so the file reads properly in Notepad on any version of Windows.
     int n = snprintf(buf, cap,
                      "Embroidery Connect\r\n"
                      "==================\r\n"
@@ -102,6 +126,15 @@ static bool build(char *buf, size_t cap)
     return n > 0 && (size_t)n < cap;
 }
 
+/**
+ * @brief Compares the info file on the drive with a text.
+ *
+ * Only valid between storage_begin_local() and storage_end_local().
+ *
+ * @param text Text to compare with.
+ * @param len  Length of @p text in bytes.
+ * @return true if the file exists and holds exactly @p text.
+ */
 static bool drive_matches(const char *text, size_t len)
 {
     FILE *f = fopen(INFO_PATH, "rb");
@@ -114,7 +147,17 @@ static bool drive_matches(const char *text, size_t len)
     return got == len && memcmp(old, text, len) == 0;
 }
 
-// The new text goes to a temporary file first, so a power cut leaves the old file or the new one.
+/**
+ * @brief Replaces the info file with a text and marks it read-only.
+ *
+ * The text goes to a temporary file first and is then renamed into place, so a power cut leaves
+ * either the old file or the new one. Only valid between storage_begin_local() and
+ * storage_end_local().
+ *
+ * @param text Text to write.
+ * @param len  Length of @p text in bytes.
+ * @return true if the file now holds @p text.
+ */
 static bool write_file(const char *text, size_t len)
 {
     FILE *f = fopen(INFO_TEMP, "wb");
@@ -137,8 +180,13 @@ static bool write_file(const char *text, size_t len)
     return ok;
 }
 
-// Only touches the drive when the text differs from what was last written, so the machine sees a
-// USB reconnect only when a setting really changed.
+/**
+ * @brief Runs one check: rewrites the info file if the settings changed since the last write.
+ *
+ * Only takes the drive from the USB host when the text differs from what was last written, so
+ * the host sees a reconnect only when a setting really changed. When the drive is busy, the next
+ * check tries again.
+ */
 static void update_once(void)
 {
     static char text[INFO_MAX];
@@ -184,6 +232,11 @@ void device_info_restore(void)
     storage_end_local(false);
 }
 
+/**
+ * @brief Task body: runs a check every CHECK_MS milliseconds, forever.
+ *
+ * @param arg Unused.
+ */
 static void device_info_task(void *arg)
 {
     (void)arg;
