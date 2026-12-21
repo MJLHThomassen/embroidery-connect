@@ -705,7 +705,8 @@ aside {
   background: var(--preview-background, var(--surface-soft));
 }
 
-/* Background color button in the preview's corner. */
+/* Background color button in the preview's corner: on its own pill with an
+   outline and shadow, so it stays visible whatever the background is. */
 .background-picker {
   position: absolute;
   top: 10px;
@@ -713,14 +714,19 @@ aside {
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
 
 .background-picker input {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 2px solid var(--text-muted);
   border-radius: 50%;
   background: none;
   cursor: pointer;
@@ -730,11 +736,21 @@ aside {
 .background-picker input::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .background-picker input::-moz-color-swatch { border: 0; border-radius: 50%; }
 
+.background-picker label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .background-picker button {
-  padding: 2px 8px;
+  padding: 2px 8px 2px 6px;
   border: 0;
   border-radius: 999px;
-  background: var(--surface);
+  background: none;
   color: var(--text-muted);
   font-size: 12px;
 }
@@ -1163,7 +1179,7 @@ footer .spacer {
   </section>
 
   <aside class="panel" id="previewPanel">
-    <div class="preview"><canvas id="previewCanvas"></canvas><div class="background-picker" id="backgroundPicker"><button class="hidden" id="backgroundReset" title="Back to the theme's background">Reset</button><input type="color" id="backgroundColor" title="Background color" aria-label="Background color"></div><img id="previewImage" class="hidden" alt=""><pre id="previewText" class="hidden"></pre><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
+    <div class="preview"><canvas id="previewCanvas"></canvas><div class="background-picker" id="backgroundPicker"><button class="hidden" id="backgroundReset" title="Back to the theme's background">Reset</button><label><input type="color" id="backgroundColor">Background</label></div><img id="previewImage" class="hidden" alt=""><pre id="previewText" class="hidden"></pre><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
     <div class="design-info">
       <div class="inline"><h3 id="designName">No design selected</h3><div class="swatches" id="designColors"></div></div>
       <div class="player hidden" id="player">
