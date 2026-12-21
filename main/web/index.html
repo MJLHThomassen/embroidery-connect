@@ -698,11 +698,18 @@ aside {
   background: var(--surface-soft);
 }
 
-.preview canvas {
+.preview canvas,
+.preview img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+/* scale-down: small pictures keep their own size instead of being blown up blurry. */
+.preview img {
+  padding: 16px;
+  object-fit: scale-down;
 }
 
 .design-info {
@@ -1003,7 +1010,7 @@ footer .spacer {
   </section>
 
   <aside class="panel" id="previewPanel">
-    <div class="preview"><canvas id="previewCanvas"></canvas><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
+    <div class="preview"><canvas id="previewCanvas"></canvas><img id="previewImage" class="hidden" alt=""><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
     <div class="design-info">
       <div class="inline"><h3 id="designName">No design selected</h3><div class="swatches" id="designColors"></div></div>
       <div class="facts"><div><small>Size</small><b id="designSize">–</b></div><div><small>Stitches</small><b id="designStitches">–</b></div><div><small>Colors</small><b id="designColorCount">–</b></div></div>
@@ -1422,9 +1429,31 @@ async function loadStatus() {
 
 let files = [];          // every file on the device: { path, size }
 let selected = null;     // the file shown in the preview panel
-const downloads = {};    // "path|size" -> { buffer, design }, so each file downloads once
+const downloads = {};    // "path|size" -> { buffer, design, image }, so each file downloads once
 
-/** Downloads a file from the device (once) and reads it as a design. */
+// Image types every current browser can show. The device sends every file as
+// application/octet-stream, so the type is picked from the file's extension.
+// SVG is safe here: an <img> never runs a picture's scripts.
+const IMAGE_TYPES = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  svg: "image/svg+xml",
+};
+
+function imageType(path) {
+  return IMAGE_TYPES[(path.split(".").pop() || "").toLowerCase()] || null;
+}
+
+/**
+ * Downloads a file from the device (once) and reads it as a design, or as an
+ * image the browser can show. image is an object URL, or null.
+ */
 async function getDesign(file) {
   const key = file.path + "|" + file.size;
   if (!downloads[key]) {
@@ -1432,7 +1461,12 @@ async function getDesign(file) {
       const response = await api("/files?path=" + encodeURIComponent(file.path));
       if (!response.ok) throw new Error("HTTP " + response.status);
       const buffer = await response.arrayBuffer();
-      return { buffer, design: readDesign(file.path, buffer) };
+      const type = imageType(file.path);
+      return {
+        buffer,
+        design: type ? null : readDesign(file.path, buffer),
+        image: type ? URL.createObjectURL(new Blob([buffer], { type })) : null,
+      };
     })();
     downloads[key].catch(() => delete downloads[key]); // let a failed download be retried
   }
@@ -1465,11 +1499,12 @@ async function loadNextThumbnail() {
     if (saved) {
       thumb.innerHTML = '<img src="' + saved + '" alt="">';
     } else {
-      const { design } = await getDesign(file);
-      if (design) {
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 144;
-        drawDesign(canvas, design);
+      const { design, image } = await getDesign(file);
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 144;
+      if (design) drawDesign(canvas, design);
+      if (image) await drawImage(canvas, image);
+      if (design || image) {
         thumb.replaceChildren(canvas);
         try {
           localStorage.setItem(storageKey, canvas.toDataURL("image/webp", 0.8));
@@ -1479,6 +1514,20 @@ async function loadNextThumbnail() {
   } catch (error) { /* leave the file-type label in place */ }
   thumbnailBusy = false;
   loadNextThumbnail();
+}
+
+/** Draws an image centered in a canvas, scaled down to fit. */
+async function drawImage(canvas, url) {
+  const picture = new Image();
+  picture.src = url;
+  await picture.decode();
+  // An SVG without a width and height of its own has no natural size.
+  const width = picture.naturalWidth || canvas.width;
+  const height = picture.naturalHeight || canvas.height;
+  const scale = Math.min(canvas.width / width, canvas.height / height, 1);
+  const context = canvas.getContext("2d");
+  context.drawImage(picture, (canvas.width - width * scale) / 2, (canvas.height - height * scale) / 2,
+    width * scale, height * scale);
 }
 
 // Folders the user collapsed, remembered between visits.
@@ -1609,7 +1658,7 @@ function fileRow(file, depth) {
   row.onclick = () => (isSelecting() ? setChecked([file.path], !isChecked) : selectFile(file, row));
 
   rowFiles.set(row, file);
-  if (DESIGN_EXTENSION.test(name)) thumbnailWatcher.observe(row);
+  if (DESIGN_EXTENSION.test(name) || imageType(name)) thumbnailWatcher.observe(row);
   return row;
 }
 
@@ -1842,10 +1891,18 @@ function setPreviewMessage(text) {
   byId("previewMessage").classList.toggle("hidden", !text);
 }
 
+function showPreviewImage(url) {
+  const image = byId("previewImage");
+  image.classList.toggle("hidden", !url);
+  if (url) image.src = url;
+  else image.removeAttribute("src");
+}
+
 function clearSelection() {
   selected = null;
   previewDesign = null;
   drawPreview();
+  showPreviewImage(null);
   byId("designName").textContent = "No design selected";
   byId("designColors").textContent = "";
   setFacts("–", "–", "–");
@@ -1861,6 +1918,7 @@ async function selectFile(file, row) {
 
   previewDesign = null;
   drawPreview();
+  showPreviewImage(null);
   byId("designName").textContent = fileName(file.path);
   byId("designColors").textContent = "";
   setFacts("…", "…", "…");
@@ -1885,6 +1943,28 @@ async function selectFile(file, row) {
   download.href = URL.createObjectURL(new Blob([result.buffer]));
   download.download = fileName(file.path);
   download.classList.remove("disabled");
+
+  if (result.image) {
+    setPreviewMessage("");
+    showPreviewImage(result.image);
+    const image = byId("previewImage");
+    try {
+      await image.decode();
+    } catch (error) {
+      if (selected === file) {
+        showPreviewImage(null);
+        setPreviewMessage("Could not show this image");
+        setFacts("–", "–", "–");
+      }
+      return;
+    }
+    if (selected !== file) return;
+    // An SVG has no fixed pixel size; the browser makes one up when it has none of its own.
+    const size = imageType(file.path) === "image/svg+xml" ? "Vector" :
+      image.naturalWidth + " × " + image.naturalHeight + " px";
+    setFacts(size, "–", "–");
+    return;
+  }
 
   const design = result.design;
   if (!design) {
