@@ -823,10 +823,48 @@ aside {
   gap: 8px;
 }
 
+/* Drawn by the page rather than the browser: the browser's own slider fills up
+   to the middle of the knob, so a bit of it showed as filled at stitch 0. Here
+   the filled part is exactly --progress of the track. */
 .player input {
   width: 100%;
+  height: 6px;
   margin: 0;
-  accent-color: var(--accent);
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 999px;
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 0 / var(--progress, 100%) 100% no-repeat,
+    var(--border);
+  cursor: pointer;
+}
+
+.player input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.player input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.player input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.player input::-moz-range-track {
+  background: transparent;
 }
 
 .player button {
@@ -2051,6 +2089,7 @@ function showSewOut(stitches) {
   const design = previewDesign;
   sewnStitches = Math.max(0, Math.min(stitches, design.stitches));
   byId("sewOut").value = sewnStitches;
+  byId("sewOut").style.setProperty("--progress", (sewnStitches / design.stitches) * 100 + "%");
   let color = 0;
   let counted = 0;
   for (const block of design.blocks) {
