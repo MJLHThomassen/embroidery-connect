@@ -765,26 +765,28 @@ aside {
 /* Size, stitches and colors. */
 .facts {
   display: grid;
-  /* Three across in the side panel: a design's six facts make two rows. */
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  /* At most three across, so a design's six facts make two rows of three. */
+  grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr));
   gap: 8px;
 }
 
 /* The sew-out player under a design's preview. */
+/* Buttons and slider on one line, the label under them, so the slider keeps
+   its width while the stitch count grows. */
 .player {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
 }
 
 .player input {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
+  margin: 0;
   accent-color: var(--accent);
 }
 
 .player button {
-  flex: none;
   width: 36px;
   height: 36px;
   padding: 0;
@@ -793,8 +795,8 @@ aside {
 }
 
 .player small {
-  flex: none;
-  min-width: 0;
+  grid-column: 1 / -1;
+  text-align: right;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -2072,6 +2074,7 @@ function threadUse(design) {
  * that mean something for it: facts is a list of [label, value] pairs.
  */
 function setFacts(facts) {
+  byId("facts").style.setProperty("--columns", Math.min(facts.length, 3));
   byId("facts").replaceChildren(...facts.map(([label, value]) => {
     const fact = document.createElement("div");
     fact.innerHTML = "<small></small><b></b>";
