@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_wifi.h"
+#include "nvs.h"
 #include "sdkconfig.h"
 
 #include "board.h"
@@ -21,11 +22,40 @@
 #define INFO_TEMP  STORAGE_MOUNT "/.ec-info.tmp"
 #define INFO_MAX   1024
 #define CHECK_MS   5000
+#define NVS_NS     "device_info"
+#define NVS_KEY    "text"
 
 static const char *TAG = "device_info";
 
 // What the drive holds now, as far as this firmware knows; empty until the first check.
 static char s_on_drive[INFO_MAX];
+
+// The last text written is kept in NVS, so the next start can put the file back unchanged.
+static void load_saved(char *buf, size_t cap)
+{
+    buf[0] = 0;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) {
+        return;
+    }
+    size_t len = cap;
+    if (nvs_get_str(h, NVS_KEY, buf, &len) != ESP_OK) {
+        buf[0] = 0;
+    }
+    nvs_close(h);
+}
+
+static void save(const char *text)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
+        return;
+    }
+    if (nvs_set_str(h, NVS_KEY, text) == ESP_OK) {
+        nvs_commit(h);
+    }
+    nvs_close(h);
+}
 
 bool device_info_is_path(const char *rel)
 {
@@ -132,7 +162,26 @@ static void update_once(void)
     storage_end_local(changed);
     if (ok) {
         snprintf(s_on_drive, sizeof(s_on_drive), "%s", text);
+        save(text);
     }
+}
+
+void device_info_restore(void)
+{
+    load_saved(s_on_drive, sizeof(s_on_drive));
+    if (!s_on_drive[0] || !storage_ok() || storage_begin_local(false) != ESP_OK) {
+        return;
+    }
+    size_t len = strlen(s_on_drive);
+    if (!drive_matches(s_on_drive, len)) {
+        if (write_file(s_on_drive, len)) {
+            ESP_LOGI(TAG, "restored %s", DEVICE_INFO_FILE);
+        } else {
+            s_on_drive[0] = 0;  // unknown now; the first check once online writes it again
+        }
+    }
+    // No USB host has the drive yet, so there is no one to tell about the change.
+    storage_end_local(false);
 }
 
 static void device_info_task(void *arg)

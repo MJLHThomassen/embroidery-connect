@@ -49,7 +49,7 @@ Plug the board into the machine's USB port and it shows up as an ordinary flash 
 - 🔄 **The machine always sees new files.** After a change the stick replugs itself so the machine rescans.
 - 📱 **Easy setup.** A captive-portal Wi-Fi network (**Embroidery Connect Setup**) walks you through joining your network.
 - 💡 **Status light.** One RGB LED shows what the stick is doing.
-- 📄 **Settings on the drive.** A read-only `DEVICE-INFO.TXT` at the top of the drive shows the device's web address, IP address, name, Wi-Fi network, board and firmware version, so a PC can find it without the network. It is rewritten only when one of those changes while the device is online, and it is left out of the web page's design list and the HTTP API.
+- 📄 **Settings on the drive.** A read-only `DEVICE-INFO.TXT` at the top of the drive shows the device's web address, IP address, name, Wi-Fi network, board and firmware version, so a PC can find it without the network. It is rewritten only when one of those changes while the device is online, and put back at power-on, before the machine sees the drive, if it was deleted. It is left out of the web page's design list and the HTTP API.
 - 🖥️ **Manager page.** One HTML file to pair sticks, send designs and manage their files. See [Manager page](#manager-page).
 - 🧵 **Works with ZigZag Studio's "local connection".** Available on a ZigZag fork for now (see [Connect it to ZigZag Studio](#connect-it-to-zigzag-studio)). Without it, export the file and upload it with the web page or `curl`.
 

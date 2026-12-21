@@ -361,6 +361,14 @@ esp_err_t storage_init(void)
     ESP_LOGI(TAG, "%s drive: %lu sectors x %lu B", storage_backend_name(),
              (unsigned long)tinyusb_msc_storage_get_sector_count(),
              (unsigned long)tinyusb_msc_storage_get_sector_size());
+    return ESP_OK;
+}
+
+esp_err_t storage_start_usb(void)
+{
+    if (!s_ok || s_usb_started) {
+        return ESP_OK;
+    }
     return usb_start();
 }
 

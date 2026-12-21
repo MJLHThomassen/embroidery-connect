@@ -81,6 +81,13 @@ void app_main(void)
         status_led_set_storage_error(true);
         return;
     }
+    // The info file is put back before the machine first sees the drive, so it never sees it change.
+    device_info_restore();
+    if (storage_start_usb() != ESP_OK) {
+        ESP_LOGE(TAG, "USB drive did not start");
+        status_led_set_storage_error(true);
+        return;
+    }
     ESP_LOGI(TAG, "%s, storage %s%s", BOARD_NAME, storage_backend_name(), storage_ok() ? "" : " (ERROR)");
 
     ESP_ERROR_CHECK(wifi_prov_start());

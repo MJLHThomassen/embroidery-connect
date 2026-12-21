@@ -10,6 +10,9 @@
 // is never formatted on its own once it has been set up: storage_ok() turns false instead and
 // the rest of the stick keeps running.
 esp_err_t storage_init(void);
+// Shows the drive to the USB host. Kept apart from storage_init() so the firmware can fix up the
+// drive first, before the machine has seen it. Does nothing when the volume is unusable.
+esp_err_t storage_start_usb(void);
 const char *storage_backend_name(void);
 bool storage_ok(void);
 // FAT type found by the last successful volume check. A FAT12 internal drive is flagged because some
