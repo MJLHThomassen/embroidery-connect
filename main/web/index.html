@@ -712,6 +712,18 @@ aside {
   object-fit: scale-down;
 }
 
+.preview pre {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  font: 12px/1.5 ui-monospace, monospace;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .design-info {
   flex: none;
   padding: 14px 18px;
@@ -1010,7 +1022,7 @@ footer .spacer {
   </section>
 
   <aside class="panel" id="previewPanel">
-    <div class="preview"><canvas id="previewCanvas"></canvas><img id="previewImage" class="hidden" alt=""><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
+    <div class="preview"><canvas id="previewCanvas"></canvas><img id="previewImage" class="hidden" alt=""><pre id="previewText" class="hidden"></pre><span class="muted" id="previewMessage">Pick a design to preview it</span></div>
     <div class="design-info">
       <div class="inline"><h3 id="designName">No design selected</h3><div class="swatches" id="designColors"></div></div>
       <div class="facts"><div><small>Size</small><b id="designSize">–</b></div><div><small>Stitches</small><b id="designStitches">–</b></div><div><small>Colors</small><b id="designColorCount">–</b></div></div>
@@ -1450,9 +1462,28 @@ function imageType(path) {
   return IMAGE_TYPES[(path.split(".").pop() || "").toLowerCase()] || null;
 }
 
+// Plain-text files shown as text. Only the start of a long file is shown, so a
+// big log can't freeze the page.
+const TEXT_EXTENSION = /\.(txt|text|log|md|csv|tsv|json|ya?ml|xml|ini|cfg|conf|toml|properties)$/i;
+const TEXT_PREVIEW_MAX = 64 * 1024;
+
+function readText(path, buffer) {
+  if (!TEXT_EXTENSION.test(path)) return null;
+  const bytes = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, TEXT_PREVIEW_MAX));
+  // Not UTF-8 (an old Windows file, say): show it as Latin-1 instead of replacement marks.
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (error) {
+    text = new TextDecoder("windows-1252").decode(bytes);
+  }
+  return { text, cut: buffer.byteLength > TEXT_PREVIEW_MAX };
+}
+
 /**
- * Downloads a file from the device (once) and reads it as a design, or as an
- * image the browser can show. image is an object URL, or null.
+ * Downloads a file from the device (once) and reads it as a design, as an
+ * image the browser can show (image: an object URL), or as text (text:
+ * { text, cut }). The ones that don't apply are null.
  */
 async function getDesign(file) {
   const key = file.path + "|" + file.size;
@@ -1466,6 +1497,7 @@ async function getDesign(file) {
         buffer,
         design: type ? null : readDesign(file.path, buffer),
         image: type ? URL.createObjectURL(new Blob([buffer], { type })) : null,
+        text: readText(file.path, buffer),
       };
     })();
     downloads[key].catch(() => delete downloads[key]); // let a failed download be retried
@@ -1891,6 +1923,13 @@ function setPreviewMessage(text) {
   byId("previewMessage").classList.toggle("hidden", !text);
 }
 
+function showPreviewText(text) {
+  const box = byId("previewText");
+  box.classList.toggle("hidden", text === null);
+  box.textContent = text || "";
+  box.scrollTop = 0;
+}
+
 function showPreviewImage(url) {
   const image = byId("previewImage");
   image.classList.toggle("hidden", !url);
@@ -1903,6 +1942,7 @@ function clearSelection() {
   previewDesign = null;
   drawPreview();
   showPreviewImage(null);
+  showPreviewText(null);
   byId("designName").textContent = "No design selected";
   byId("designColors").textContent = "";
   setFacts("–", "–", "–");
@@ -1919,6 +1959,7 @@ async function selectFile(file, row) {
   previewDesign = null;
   drawPreview();
   showPreviewImage(null);
+  showPreviewText(null);
   byId("designName").textContent = fileName(file.path);
   byId("designColors").textContent = "";
   setFacts("…", "…", "…");
@@ -1943,6 +1984,15 @@ async function selectFile(file, row) {
   download.href = URL.createObjectURL(new Blob([result.buffer]));
   download.download = fileName(file.path);
   download.classList.remove("disabled");
+
+  if (result.text) {
+    setPreviewMessage("");
+    const { text, cut } = result.text;
+    showPreviewText(cut ? text + "\n\n… (only the first 64 KB is shown; download for the rest)" : text);
+    const lines = text ? text.split("\n").length - (text.endsWith("\n") ? 1 : 0) : 0;
+    setFacts((cut ? "over " : "") + lines.toLocaleString() + (lines === 1 ? " line" : " lines"), "–", "–");
+    return;
+  }
 
   if (result.image) {
     setPreviewMessage("");
