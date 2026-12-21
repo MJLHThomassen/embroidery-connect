@@ -30,5 +30,8 @@ bool storage_is_local(void);
 bool storage_usb_host_connected(void);
 // Only valid between storage_begin_local() and storage_end_local().
 esp_err_t storage_space(uint64_t *total_bytes, uint64_t *free_bytes);
+// Sets or clears the FAT read-only attribute of a file at the top of the drive. Only valid between
+// storage_begin_local() and storage_end_local().
+esp_err_t storage_set_read_only(const char *name, bool read_only);
 // Explicit re-format of the internal volume. Not supported on a TF card.
 esp_err_t storage_format(void);

@@ -15,6 +15,7 @@ ESP-IDF firmware that turns an ESP32-S3 board into a USB flash drive for embroid
 | `main/http_api.c` | The HTTP server, access code, pairing window, CORS, every `/api/*` and `/files` route, and serving `index.html` |
 | `main/wifi_prov.c` | Wi-Fi station and setup access point, captive portal, `/setup`, `/api/scan`, `/api/wifi`, hostname and mDNS, NVS storage of credentials and hostname |
 | `main/status_led.c` | The single status LED (WS2812, APA102 or none) |
+| `main/device_info.c` | The read-only `DEVICE-INFO.TXT` on the drive with the device's address, name and firmware, rewritten only when they change |
 | `main/board.h` | Per-board pins and features, picked by `CONFIG_BOARD_*` |
 | `main/Kconfig.projbuild` | Board choice and the `EC_*` options (names, setup SSID, Wi-Fi power cap) |
 | `main/web/index.html` | The device's web page, embedded in the firmware |

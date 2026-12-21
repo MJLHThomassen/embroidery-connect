@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "board.h"
+#include "device_info.h"
 #include "http_api.h"
 #include "status_led.h"
 #include "storage.h"
@@ -84,6 +85,7 @@ void app_main(void)
 
     ESP_ERROR_CHECK(wifi_prov_start());
     ESP_ERROR_CHECK(http_api_start());
+    device_info_start();
 
     xTaskCreate(watch_boot_button, "boot_btn", 3072, NULL, 5, NULL);
     xTaskCreate(follow_network_state, "net_led", 3072, NULL, 4, NULL);
