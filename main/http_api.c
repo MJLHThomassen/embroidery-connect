@@ -22,7 +22,9 @@
 #include "sdkconfig.h"
 
 #include "board.h"
+#include "catalog.h"
 #include "device_info.h"
+#include "display.h"
 #include "http_api.h"
 #include "status_led.h"
 #include "storage.h"
@@ -43,6 +45,7 @@
 #define RAM_BUFFER_MARGIN (64u * 1024u)
 #define VERIFY_CHUNK      1024
 #define MAX_STALLS        20
+#define PREVIEW_BUDGET_MS 1500
 #define MAX_LIST          500
 #define MAX_DEPTH         3
 #define LIST_CAP_LIMIT    (160u * 1024u)
@@ -131,6 +134,12 @@ void http_api_open_pairing(void)
 bool http_api_pairing_open(void)
 {
     return esp_timer_get_time() < atomic_load(&s_pairing_end_us);
+}
+
+int http_api_pairing_seconds_left(void)
+{
+    long long left = atomic_load(&s_pairing_end_us) - esp_timer_get_time();
+    return left > 0 ? (int)((left + 999999) / 1000000) : 0;
 }
 
 // The client has the code now, so stop showing it soon instead of waiting out the window.
@@ -257,8 +266,12 @@ static esp_err_t drive_take(bool will_change)
     return err;
 }
 
-static void drive_give(bool changed)
+// Previews are read while the drive is still ours, so the machine loses it only once per change.
+static void drive_give(bool changed, const char *changed_path)
 {
+    if (changed) {
+        catalog_refresh(PREVIEW_BUDGET_MS, changed_path);
+    }
     storage_end_local(changed);
 }
 
@@ -530,6 +543,7 @@ static int store_upload(httpd_req_t *req, const char *rel, bool replace, size_t 
                 break;
             }
             ctx->received += (size_t)r;
+            display_transfer_progress(ctx->received);
         }
         free(buf);
         if (code == 201 && ctx->received != len) {
@@ -615,6 +629,7 @@ static int receive_body(httpd_req_t *req, size_t len, uint8_t **out, upload_ctx_
         }
         stalls = 0;
         ctx->received += (size_t)r;
+        display_transfer_progress(ctx->received);
     }
     *out = ram;
     return 0;
@@ -650,17 +665,28 @@ static esp_err_t upload_handler(httpd_req_t *req)
     upload_ctx_t ctx = {0};
     uint8_t *ram = NULL;
     status_led_set_receiving(true);
+    display_transfer_begin(rel, len);
     int code = receive_body(req, len, &ram, &ctx);
     if (code == 0) {
+        if (ram) {
+            display_transfer_saving();
+        }
         if (drive_take(true) == ESP_OK) {
             code = store_upload(req, rel, replace, len, ram, &ctx);
-            drive_give(code == 201);
+            // The preview renderer needs the memory.
+            free(ram);
+            drive_give(code == 201, rel);
         } else {
+            free(ram);
             code = 503;
         }
-        free(ram);
     }
     status_led_set_receiving(false);
+    if (code == 409) {
+        display_transfer_cancel();
+    } else {
+        display_transfer_end(code == 201);
+    }
 
     if (code == 201) {
         status_led_flash_result(true);
@@ -705,7 +731,7 @@ static esp_err_t delete_handler(httpd_req_t *req)
     } else {
         result = 204;
     }
-    drive_give(result == 204);
+    drive_give(result == 204, NULL);
     if (result != 404) {
         status_led_flash_result(result == 204);
     }
@@ -736,13 +762,13 @@ static esp_err_t download_handler(httpd_req_t *req)
     snprintf(full, sizeof(full), "%s/%s", STORAGE_MOUNT, rel);
     FILE *f = fopen(full, "rb");
     if (!f) {
-        drive_give(false);
+        drive_give(false, NULL);
         return send_error(req, "404 Not Found", "no such file");
     }
     char *buf = malloc(RECV_CHUNK);
     if (!buf) {
         fclose(f);
-        drive_give(false);
+        drive_give(false, NULL);
         return send_error(req, "500 Internal Server Error", "out of memory");
     }
     add_cors(req);
@@ -757,7 +783,7 @@ static esp_err_t download_handler(httpd_req_t *req)
     }
     fclose(f);
     free(buf);
-    drive_give(false);
+    drive_give(false, NULL);
     if (err == ESP_OK) {
         err = httpd_resp_send_chunk(req, NULL, 0);
     }
@@ -884,7 +910,7 @@ static esp_err_t files_handler(httpd_req_t *req)
         list_walk(&l, path, 0);
         list_append(&l, l.truncated ? "],\"truncated\":true}" : "],\"truncated\":false}");
     }
-    drive_give(false);
+    drive_give(false, NULL);
 
     esp_err_t err;
     if (!ok || l.oom) {
@@ -904,7 +930,7 @@ static esp_err_t rescan_handler(httpd_req_t *req)
     if (drive_take(true) != ESP_OK) {
         return send_drive_unavailable(req);
     }
-    drive_give(true);
+    drive_give(true, NULL);
     return send_no_content(req);
 }
 
@@ -929,6 +955,41 @@ static esp_err_t hostname_handler(httpd_req_t *req)
     }
     char body[96];
     snprintf(body, sizeof(body), "{\"hostname\":\"%s\"}", wifi_prov_hostname());
+    return send_json(req, "200 OK", body);
+}
+
+// POST /api/display?rotation=<0|90|180|270>: turns the screen.
+static esp_err_t display_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    if (!display_present()) {
+        return reject_and_close(req, "404 Not Found", "this device has no screen");
+    }
+    static const struct {
+        const char *text;
+        int degrees;
+    } rotations[] = {{"0", 0}, {"90", 90}, {"180", 180}, {"270", 270}};
+    char query[QUERY_BUF], value[8] = "";
+    int degrees = -1;
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+        httpd_query_key_value(query, "rotation", value, sizeof(value)) == ESP_OK) {
+        for (size_t i = 0; i < sizeof(rotations) / sizeof(rotations[0]); i++) {
+            if (strcmp(value, rotations[i].text) == 0) {
+                degrees = rotations[i].degrees;
+            }
+        }
+    }
+    if (degrees < 0) {
+        return send_error(req, "400 Bad Request", "rotation must be 0, 90, 180 or 270");
+    }
+    drain_body(req, 0);
+    if (display_set_rotation(degrees) != ESP_OK) {
+        return send_error(req, "500 Internal Server Error", "could not save the rotation");
+    }
+    char body[32];
+    snprintf(body, sizeof(body), "{\"rotation\":%d}", degrees);
     return send_json(req, "200 OK", body);
 }
 
@@ -965,6 +1026,7 @@ static esp_err_t format_handler(httpd_req_t *req)
     if (err != ESP_OK) {
         return send_error(req, "500 Internal Server Error", "format failed");
     }
+    catalog_clear();
     ESP_LOGW(TAG, "drive formatted on request");
     return send_json(req, "200 OK", "{\"ok\":true}");
 }
@@ -1024,6 +1086,9 @@ static esp_err_t status_handler(httpd_req_t *req)
     }
     if ((net == NET_SETUP_AP || pairing) && n > 0 && (size_t)n < sizeof(body)) {
         n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"code\":\"%s\"", s_code);
+    }
+    if (display_present() && n > 0 && (size_t)n < sizeof(body)) {
+        n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"rotation\":%d", display_rotation());
     }
     const char *wifi_error = wifi_prov_last_error();
     if (wifi_error && n > 0 && (size_t)n < sizeof(body)) {
@@ -1091,6 +1156,7 @@ esp_err_t http_api_start(void)
         {.uri = "/api/format",      .method = HTTP_POST,   .handler = format_handler},
         {.uri = "/api/forget-wifi", .method = HTTP_POST,   .handler = forget_wifi_handler},
         {.uri = "/api/hostname",    .method = HTTP_POST,   .handler = hostname_handler},
+        {.uri = "/api/display",     .method = HTTP_POST,   .handler = display_handler},
         {.uri = "/api/*",           .method = HTTP_OPTIONS, .handler = preflight_handler},
         {.uri = "/files",           .method = HTTP_OPTIONS, .handler = preflight_handler},
     };
