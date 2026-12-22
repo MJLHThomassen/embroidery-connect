@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "board.h"
+#include "device_info.h"
 #include "http_api.h"
 #include "status_led.h"
 #include "storage.h"
@@ -80,10 +81,18 @@ void app_main(void)
         status_led_set_storage_error(true);
         return;
     }
+    // The info file is put back before the machine first sees the drive, so it never sees it change.
+    device_info_restore();
+    if (storage_start_usb() != ESP_OK) {
+        ESP_LOGE(TAG, "USB drive did not start");
+        status_led_set_storage_error(true);
+        return;
+    }
     ESP_LOGI(TAG, "%s, storage %s%s", BOARD_NAME, storage_backend_name(), storage_ok() ? "" : " (ERROR)");
 
     ESP_ERROR_CHECK(wifi_prov_start());
     ESP_ERROR_CHECK(http_api_start());
+    device_info_start();
 
     xTaskCreate(watch_boot_button, "boot_btn", 3072, NULL, 5, NULL);
     xTaskCreate(follow_network_state, "net_led", 3072, NULL, 4, NULL);

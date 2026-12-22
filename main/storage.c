@@ -1,6 +1,7 @@
 #include "storage.h"
 #include "board.h"
 
+#include <stdio.h>
 #include <string.h>
 #include "esp_log.h"
 #include "esp_partition.h"
@@ -360,6 +361,14 @@ esp_err_t storage_init(void)
     ESP_LOGI(TAG, "%s drive: %lu sectors x %lu B", storage_backend_name(),
              (unsigned long)tinyusb_msc_storage_get_sector_count(),
              (unsigned long)tinyusb_msc_storage_get_sector_size());
+    return ESP_OK;
+}
+
+esp_err_t storage_start_usb(void)
+{
+    if (!s_ok || s_usb_started) {
+        return ESP_OK;
+    }
     return usb_start();
 }
 
@@ -452,6 +461,23 @@ esp_err_t storage_format(void)
     status_led_set_activity(LED_ACT_NONE);
     xSemaphoreGive(s_lock);
     return err;
+}
+
+esp_err_t storage_set_read_only(const char *name, bool read_only)
+{
+    // The VFS has no chmod, so this goes to FatFs directly, on the drive number the mount uses.
+#if BOARD_HAS_SDMMC
+    BYTE pdrv = s_is_sd ? ff_diskio_get_pdrv_card(&s_card) : ff_diskio_get_pdrv_wl(s_wl);
+#else
+    BYTE pdrv = ff_diskio_get_pdrv_wl(s_wl);
+#endif
+    if (pdrv == 0xFF || !s_mounted) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    char path[96];
+    snprintf(path, sizeof(path), "%u:/%s", (unsigned)pdrv, name);
+    FRESULT fr = f_chmod(path, read_only ? AM_RDO : 0, AM_RDO);
+    return fr == FR_OK ? ESP_OK : fr == FR_NO_FILE ? ESP_ERR_NOT_FOUND : ESP_FAIL;
 }
 
 const char *storage_fat_type(void)
