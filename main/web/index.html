@@ -363,6 +363,13 @@ dialog p {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* A select is as wide as its longest option; min-width: 0 lets it shrink to fit narrow screens. */
+.send-to select {
+  min-width: 0;
 }
 
 /* Touch screens can't drag files: no drop hint, a full-width button instead. */
@@ -373,8 +380,9 @@ dialog p {
   .drop-zone > .muted {
     display: none;
   }
+  /* The button gets its own line, so the Send to menu has room for its label. */
   #uploadButton {
-    flex: 1;
+    flex: 1 1 100%;
     justify-content: center;
   }
   .send-to {
@@ -998,7 +1006,7 @@ footer .spacer {
 /* Phones and small windows: one column that scrolls as a whole. */
 @media (max-width: 899px), (max-height: 559px) {
   .main {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
