@@ -342,7 +342,8 @@ static bool utf8_valid(const char *s, size_t n)
     return true;
 }
 
-static bool path_is_valid(const char *p)
+// A design path must end in a name with an extension; a folder path needn't.
+static bool rel_path_is_valid(const char *p, bool need_ext)
 {
     size_t n = strlen(p);
     if (n < 1 || n > REL_MAX || !utf8_valid(p, n)) {
@@ -362,7 +363,7 @@ static bool path_is_valid(const char *p)
                 return false;
             }
             if (ch == 0) {
-                return memchr(start, '.', cl) != NULL;
+                return !need_ext || memchr(start, '.', cl) != NULL;
             }
             start = c + 1;
             continue;
@@ -371,6 +372,11 @@ static bool path_is_valid(const char *p)
             return false;
         }
     }
+}
+
+static bool path_is_valid(const char *p)
+{
+    return rel_path_is_valid(p, true);
 }
 
 static bool parse_query(httpd_req_t *req, char *rel, size_t rel_cap, bool *replace)
@@ -891,6 +897,132 @@ static esp_err_t files_handler(httpd_req_t *req)
     return err;
 }
 
+static int count_components(const char *p)
+{
+    int n = 1;
+    for (; *p; p++) {
+        n += *p == '/';
+    }
+    return n;
+}
+
+// Finds how far below `path` the deepest entry sits and how long its path is past `path`,
+// so a folder is only moved where everything inside it stays within the path limits.
+static void measure_tree(char *path, size_t base, int depth, int *max_depth, size_t *max_len)
+{
+    DIR *d = opendir(path);
+    if (!d) {
+        return;
+    }
+    size_t here = strlen(path);
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) {
+            continue;
+        }
+        size_t n = strlen(e->d_name);
+        if (here + 1 + n >= PATH_BUF) {
+            *max_len = REL_MAX + 1;
+            continue;
+        }
+        path[here] = '/';
+        memcpy(path + here + 1, e->d_name, n + 1);
+        if (depth + 1 > *max_depth) {
+            *max_depth = depth + 1;
+        }
+        if (strlen(path) - base > *max_len) {
+            *max_len = strlen(path) - base;
+        }
+        if (e->d_type == DT_DIR && depth + 1 <= MAX_COMPONENTS) {
+            measure_tree(path, base, depth + 1, max_depth, max_len);
+        }
+        path[here] = 0;
+    }
+    closedir(d);
+}
+
+static bool query_path(const char *query, const char *key, char *out, size_t cap)
+{
+    char enc[QUERY_BUF];
+    return httpd_query_key_value(query, key, enc, sizeof(enc)) == ESP_OK && url_decode(enc, out, cap) &&
+           rel_path_is_valid(out, false);
+}
+
+// POST /api/move?from=<path>&to=<path>: moves or renames a design or a folder. FAT renames in
+// place, so the data is never copied: the item is either at its old path or its new one.
+// Folders missing from `to` are made, and an existing `to` is never overwritten.
+static esp_err_t move_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    char query[QUERY_BUF], from[REL_MAX + 1], to[REL_MAX + 1];
+    size_t qlen = httpd_req_get_url_query_len(req);
+    if (qlen == 0 || qlen >= QUERY_BUF || httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        !query_path(query, "from", from, sizeof(from)) || !query_path(query, "to", to, sizeof(to))) {
+        return send_error(req, "400 Bad Request", "invalid path");
+    }
+    drain_body(req, 0);
+    size_t from_len = strlen(from);
+    if (strncasecmp(to, from, from_len) == 0 && to[from_len] == '/') {
+        return send_error(req, "400 Bad Request", "cannot move a folder into itself");
+    }
+    // FAT ignores case, so "Heart.pes" to "heart.pes" is a rename of the same entry.
+    bool same_entry = strcasecmp(from, to) == 0;
+
+    if (drive_take(true) != ESP_OK) {
+        return send_drive_unavailable(req);
+    }
+    char src[PATH_BUF], dst[PATH_BUF];
+    snprintf(src, sizeof(src), "%s/%s", STORAGE_MOUNT, from);
+    snprintf(dst, sizeof(dst), "%s/%s", STORAGE_MOUNT, to);
+    struct stat src_st, dst_st;
+    int result = 200;
+    const char *msg = "storage error";
+    if (stat(src, &src_st) != 0 || !(S_ISREG(src_st.st_mode) || S_ISDIR(src_st.st_mode))) {
+        result = 404;
+        msg = "no such file or folder";
+    } else if (S_ISREG(src_st.st_mode) && !path_is_valid(to)) {
+        result = 400;
+        msg = "invalid path";
+    } else if (!same_entry && stat(dst, &dst_st) == 0) {
+        result = 409;
+        msg = "already exists";
+    } else if (S_ISDIR(src_st.st_mode)) {
+        int depth = 0;
+        size_t len = 0;
+        measure_tree(src, strlen(src), 0, &depth, &len);
+        if (count_components(to) + depth > MAX_COMPONENTS || strlen(to) + len > REL_MAX) {
+            result = 400;
+            msg = "too many folders deep";
+        }
+    }
+    bool changed = false;
+    if (result == 200 && strcmp(from, to) != 0) {
+        if (!make_parents(dst) || rename(src, dst) != 0) {
+            ESP_LOGE(TAG, "move failed: errno %d", errno);
+            result = 500;
+        } else {
+            changed = true;
+        }
+    }
+    drive_give(changed);
+    if (result == 200 || result == 500) {
+        status_led_flash_result(result == 200);
+    }
+    if (result != 200) {
+        return send_error(req, result == 404 ? "404 Not Found" : status_line(result), msg);
+    }
+    listing_t body = {0};
+    list_append(&body, "{\"path\":\"");
+    list_append_escaped(&body, to);
+    list_append(&body, "\"}");
+    esp_err_t err = body.oom ? send_error(req, "500 Internal Server Error", "out of memory")
+                             : send_json(req, "200 OK", body.buf);
+    free(body.buf);
+    return err;
+}
+
 static esp_err_t rescan_handler(httpd_req_t *req)
 {
     if (!authorized(req)) {
@@ -1086,6 +1218,7 @@ esp_err_t http_api_start(void)
         {.uri = "/api/format",      .method = HTTP_POST,   .handler = format_handler},
         {.uri = "/api/forget-wifi", .method = HTTP_POST,   .handler = forget_wifi_handler},
         {.uri = "/api/hostname",    .method = HTTP_POST,   .handler = hostname_handler},
+        {.uri = "/api/move",        .method = HTTP_POST,   .handler = move_handler},
         {.uri = "/api/*",           .method = HTTP_OPTIONS, .handler = preflight_handler},
         {.uri = "/files",           .method = HTTP_OPTIONS, .handler = preflight_handler},
     };
