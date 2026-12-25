@@ -30,11 +30,61 @@ config EC_SETUP_SSID
     string "Setup access point name"
     default "Embroidery Connect Setup"
 
+config EC_DEV_DOWNLOAD_ROUTE
+    bool "Development: flash without the button, over HTTP"
+    default n
+    help
+        Development only. Adds POST /api/dev/download, which restarts the device once without
+        the USB drive so that esptool finds its port, GET /api/dev/heap and GET /api/dev/raw.
+        All need the access code. Leave it off in builds other people use.
+
 config EC_WIFI_MAX_TX_QDBM
     int "Wi-Fi max TX power (units of 0.25 dBm, 60 = 15 dBm)"
     default 60
     range 8 84
     help
         A lower cap keeps current peaks down on weak USB ports of embroidery machines.
+
+choice EC_DISPLAY_ROTATION_CHOICE
+    prompt "Screen rotation"
+    depends on BOARD_T_DONGLE_S3
+    default EC_DISPLAY_ROTATE_0
+    help
+        Clockwise, for the way the dongle sits in the USB port. This is only the default:
+        the web page can change it, and the device remembers that.
+
+config EC_DISPLAY_ROTATE_0
+    bool "0 (horizontal)"
+config EC_DISPLAY_ROTATE_90
+    bool "90 (vertical)"
+config EC_DISPLAY_ROTATE_180
+    bool "180 (horizontal, flipped)"
+config EC_DISPLAY_ROTATE_270
+    bool "270 (vertical, flipped)"
+endchoice
+
+config EC_DISPLAY_ROTATION
+    int
+    depends on BOARD_T_DONGLE_S3
+    default 90 if EC_DISPLAY_ROTATE_90
+    default 180 if EC_DISPLAY_ROTATE_180
+    default 270 if EC_DISPLAY_ROTATE_270
+    default 0
+
+config EC_DISPLAY_SLIDE_S
+    int "Seconds per slide"
+    depends on BOARD_T_DONGLE_S3
+    default 5
+    range 2 60
+    help
+        How long each screen of the slideshow stays.
+
+config EC_DISPLAY_DIM_AFTER_S
+    int "Dim the screen after this many idle seconds (0 = never)"
+    depends on BOARD_T_DONGLE_S3
+    default 300
+    range 0 3600
+    help
+        The backlight drops to 10 %. BOOT, a transfer or a state change wakes it.
 
 endmenu
