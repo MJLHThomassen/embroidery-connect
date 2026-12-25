@@ -740,7 +740,41 @@ button.danger-filled {
   font-weight: 600;
 }
 
-/* The folder picker in the "Move to…" dialog. */
+/* The "Move to…" dialog: its title with an info button, and the folder picker. */
+.dialog-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.dialog-title h2 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+button.icon-button.round {
+  border-radius: 50%;
+}
+
+.move-help {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.move-help p,
+.move-help ul {
+  margin: 0;
+}
+
+.move-help ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
 .folder-picker {
   max-height: min(50vh, 320px);
   overflow-y: auto;
@@ -1326,7 +1360,19 @@ footer .spacer {
 
 <dialog id="moveDialog" aria-labelledby="moveTitle">
   <form id="moveForm" method="dialog">
-    <h2 id="moveTitle">Move to…</h2>
+    <div class="dialog-title">
+      <h2 id="moveTitle">Move to…</h2>
+      <button type="button" class="icon-button round" id="moveHelpButton" aria-expanded="false" aria-controls="moveHelp" title="Which folder does my machine read?" aria-label="Which folder does my machine read?"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
+    </div>
+    <div class="move-help muted hidden" id="moveHelp">
+      <p>Embroidery machines only look for designs in certain folders, and it differs by model.</p>
+      <ul>
+        <li>Brother and Baby Lock: the top level is safest. Some models open folders, others can't.</li>
+        <li>Janome and Elna: use EMB/Embf. Some models also read the top level.</li>
+        <li>Other makes: start with the top level.</li>
+      </ul>
+      <p>If a design doesn't show up on the machine, move it and check the machine's manual.</p>
+    </div>
     <div class="folder-picker" id="folderPicker"></div>
     <div class="dialog-message muted" id="moveMessage"></div>
     <div class="dialog-buttons">
@@ -2016,9 +2062,10 @@ const thumbnailWatcher = new IntersectionObserver((entries) => {
 
 async function loadNextThumbnail() {
   if (thumbnailBusy || !thumbnailQueue.length) return;
-  thumbnailBusy = true;
   const row = thumbnailQueue.shift();
   const file = rowFiles.get(row);
+  if (!file) return loadNextThumbnail(); // the list was drawn again since this row was queued
+  thumbnailBusy = true;
   const thumb = row.querySelector(".thumb");
   const storageKey = "ec-th:" + file.path + "|" + file.size;
   try {
@@ -2346,9 +2393,8 @@ function canMoveInto(items, target) {
 }
 
 /**
- * Moves each item into the target folder ("" is the top level). The device
- * never overwrites, so a design that is already there is only replaced after
- * asking.
+ * Moves each item into the target folder ("" is the top level). A design that
+ * is already there is only replaced after asking.
  */
 async function moveInto(items, target) {
   const failures = [];
@@ -2357,14 +2403,13 @@ async function moveInto(items, target) {
     const name = fileName(item.path);
     const to = target ? target + "/" + name : name;
     if (to === item.path) continue;
-    const move = () =>
-      api("/api/move?from=" + encodeURIComponent(item.path) + "&to=" + encodeURIComponent(to), { method: "POST" });
+    const move = (extra = "") =>
+      api("/api/move?from=" + encodeURIComponent(item.path) + "&to=" + encodeURIComponent(to) + extra, { method: "POST" });
     try {
       let response = await move();
       if (response.status === 409 && !item.folder &&
           confirm(name + " is already in " + (target || "the top level") + ". Replace it?")) {
-        const removed = await api("/files?path=" + encodeURIComponent(to), { method: "DELETE" });
-        response = removed.ok ? await move() : removed;
+        response = await move("&replace=1");
       } else if (response.status === 409) {
         failures.push(name + ": " + (item.folder ? "a folder with that name is already there" : "kept, not replaced"));
         continue;
@@ -2454,8 +2499,18 @@ function openMoveDialog(items) {
   moveTarget = null;
   byId("moveTitle").textContent = "Move " + describeItems(items) + " to…";
   renderFolderPicker();
+  showMoveHelp(false);
   moveDialog.showModal();
+  // Focus would otherwise start on the info button.
+  byId("folderPicker").querySelector("button:not(:disabled)").focus();
 }
+
+function showMoveHelp(show) {
+  byId("moveHelp").classList.toggle("hidden", !show);
+  byId("moveHelpButton").setAttribute("aria-expanded", String(show));
+}
+
+byId("moveHelpButton").onclick = () => showMoveHelp(byId("moveHelp").classList.contains("hidden"));
 
 byId("moveSelectedButton").onclick = () => openMoveDialog(moveItems([...checkedPaths]));
 byId("moveCancel").onclick = () => moveDialog.close();
@@ -3082,11 +3137,7 @@ dropZone.ondrop = (event) => {
 let chosenDestination = "auto";
 
 function updateDestinations() {
-  const folders = new Set();
-  for (const file of files) {
-    const parts = folderOf(file.path).split("/").filter(Boolean);
-    for (let depth = 1; depth <= parts.length; depth++) folders.add(parts.slice(0, depth).join("/"));
-  }
+  const folders = new Set(allFolders());
   if (chosenDestination && chosenDestination !== "auto") folders.add(chosenDestination);
 
   const menu = byId("destination");
