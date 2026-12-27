@@ -154,8 +154,11 @@ static void load_settings(void)
         return;
     }
     size_t size = sizeof(stored);
-    if (nvs_get_blob(h, SHOW_KEY, &stored, &size) == ESP_OK && size == sizeof(stored) && show_valid(&stored)) {
-        s_settings = stored;
+    if (nvs_get_blob(h, SHOW_KEY, &stored, &size) == ESP_OK && size == sizeof(stored)) {
+        show_upgrade(&stored);
+        if (show_valid(&stored)) {
+            s_settings = stored;
+        }
     }
     nvs_close(h);
 }
@@ -531,6 +534,19 @@ static show_page_t current_page(const show_settings_t *s)
     return s_show.featured ? SHOW_DESIGN : s_show.slot < 0 ? SHOW_STORAGE : (show_page_t)s->order[s_show.slot];
 }
 
+// Measured every 2 s, as each new number redraws the page.
+static int steady_signal(int dbm)
+{
+    static int64_t measured_us;
+    static int steady;
+    int64_t now = esp_timer_get_time();
+    if (dbm == 0 || steady == 0 || now - measured_us >= 2000000) {
+        steady = dbm;
+        measured_us = now;
+    }
+    return steady;
+}
+
 static void model_page(screen_model_t *m, const show_settings_t *s, show_page_t page, bool upright)
 {
     switch (page) {
@@ -547,6 +563,10 @@ static void model_page(screen_model_t *m, const show_settings_t *s, show_page_t 
         model_qr(m, url);
         break;
     }
+    case SHOW_WIFI:
+        m->id = SCREEN_WIFI;
+        m->signal = wifi_prov_signal(m->ssid, sizeof(m->ssid));
+        break;
     case SHOW_LABEL:
         m->id = SCREEN_LABEL;
         strlcpy(m->text, s->text, sizeof(m->text));
@@ -567,7 +587,7 @@ static void model_page(screen_model_t *m, const show_settings_t *s, show_page_t 
         break;
     }
     }
-    if (page == SHOW_CODE || page == SHOW_ADDRESS) {
+    if (page == SHOW_CODE || page == SHOW_ADDRESS || page == SHOW_WIFI) {
         strlcpy(m->hostname, wifi_prov_hostname(), sizeof(m->hostname));
         wifi_prov_ip(m->ip, sizeof(m->ip));
     }
@@ -632,6 +652,7 @@ static void model_slideshow(screen_model_t *m, const show_settings_t *s, int64_t
         model_design(m, s, &entry, s_show.position, s_picks.count);
     } else {
         model_page(m, s, page == SHOW_DESIGN ? SHOW_STORAGE : page, s_portrait);
+        m->signal = steady_signal(m->signal);
     }
 }
 

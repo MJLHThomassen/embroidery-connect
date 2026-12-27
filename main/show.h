@@ -13,6 +13,7 @@ typedef enum {
     SHOW_ADDRESS,
     SHOW_LABEL,
     SHOW_PICTURE,
+    SHOW_WIFI,
     SHOW_PAGES,
 } show_page_t;
 
@@ -23,7 +24,7 @@ enum { SHOW_NAME = 1, SHOW_SIZE = 2, SHOW_STITCHES = 4, SHOW_COLORS = 8, SHOW_AL
 
 typedef enum { SHOW_TEAL, SHOW_AMBER, SHOW_PINK, SHOW_PURPLE, SHOW_WHITE, SHOW_LABEL_COLORS } show_color_t;
 
-#define SHOW_VERSION    1
+#define SHOW_VERSION    2
 #define SHOW_EACH_ROUND 3 /* designs, when going through all of them */
 #define SHOW_PATH_BUF   96
 #define SHOW_TEXT_CHARS 40
@@ -51,6 +52,8 @@ typedef struct {
 
 void show_defaults(show_settings_t *s, unsigned slide_s, unsigned dim_s);
 bool show_valid(const show_settings_t *s);
+/* Brings settings that an earlier version stored up to date. Check them with show_valid after it. */
+void show_upgrade(show_settings_t *s);
 
 /* The names of the settings, as the web API uses them, up to a NULL. */
 extern const char *const show_keys[];

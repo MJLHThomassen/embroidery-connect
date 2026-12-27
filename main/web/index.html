@@ -1946,6 +1946,14 @@ footer .spacer {
               <button type="button" class="screen-move" data-by="1" aria-label="Move Web page down"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></button>
             </div>
           </li>
+          <li data-page="wifi">
+            <div class="screen-page">
+              <input type="checkbox" aria-label="Show Wi-Fi">
+              <button type="button" class="screen-open"><canvas aria-hidden="true"></canvas><span><span>Wi-Fi</span><span class="muted sub"></span></span></button>
+              <button type="button" class="screen-move" data-by="-1" aria-label="Move Wi-Fi up"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 15 7-7 7 7"/></svg></button>
+              <button type="button" class="screen-move" data-by="1" aria-label="Move Wi-Fi down"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></button>
+            </div>
+          </li>
           <li data-page="label">
             <div class="screen-page">
               <input type="checkbox" aria-label="Show Your text">
@@ -3808,7 +3816,7 @@ const screenCanvas = byId("screenCanvas");
 const screenPages = byId("screenPages");
 const SCREEN_NAMES = {
   code: "Access code", storage: "Storage and machine", design: "Designs",
-  address: "Web page", label: "Your text", picture: "Your picture",
+  address: "Web page", wifi: "Wi-Fi", label: "Your text", picture: "Your picture",
 };
 const LABEL_COLORS = [
   ["teal", "Teal", "#2dd4bf"], ["amber", "Yellow", "#fbbf24"], ["pink", "Pink", "#f9a8d4"],
@@ -3818,7 +3826,7 @@ const LABEL_COLORS = [
 const DESIGNS_AT_A_TIME = 3;
 // The way the device sits in the port is left as it is.
 const SCREEN_DEFAULTS = {
-  pages: "code,storage,design,-address,-label,-picture", from: "*", inside: 1, newest: 0,
+  pages: "code,storage,design,-address,-wifi,-label,-picture", from: "*", inside: 1, newest: 0,
   order: "new", fresh: 1, details: "name,size,stitches,colors", slide: 5, dim: 300,
 };
 
@@ -3994,6 +4002,7 @@ function describePage(id, on) {
   }
   if (id === "storage") return "Free space, designs, machine connected";
   if (id === "address") return "A QR code that opens this page";
+  if (id === "wifi") return "Network name, signal strength, address";
   if (id === "label") return draft.text.trim() || "Type a text first, such as a name for this device";
   if (id === "picture") return draft.picture ? draft.picture.name || "Fills the whole screen" : "Choose a picture first";
   const count = pickedDesigns(draft).length;

@@ -26,6 +26,7 @@ typedef enum {
     SCREEN_ADDRESS,
     SCREEN_LABEL,
     SCREEN_PICTURE,
+    SCREEN_WIFI,
 } screen_id_t;
 
 #define SCREEN_QR_MAX 33
@@ -36,7 +37,8 @@ typedef struct {
     char code[9];          /* 8 digits */
     char hostname[64];     /* without .local */
     char ip[40];
-    char ssid[33];         /* setup network */
+    char ssid[33];         /* setup network, or the one it is on */
+    int8_t signal;         /* of that one, in dBm; 0 = none */
     char message[96];      /* wifi error */
     char name[96];         /* file name without folders (transfer, design) */
     uint8_t progress;      /* 0-100 */

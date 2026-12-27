@@ -12,7 +12,7 @@
 #define SLIDE_MIN_S 2
 #define SLIDE_MAX_S 3600
 
-static const char *const PAGE_NAMES[SHOW_PAGES] = {"code", "storage", "design", "address", "label", "picture"};
+static const char *const PAGE_NAMES[SHOW_PAGES] = {"code", "storage", "design", "address", "label", "picture", "wifi"};
 static const char *const ORDER_NAMES[SHOW_ORDERS] = {"new", "name", "shuffle"};
 static const char *const COLOR_NAMES[SHOW_LABEL_COLORS] = {"teal", "amber", "pink", "purple", "white"};
 static const char *const DETAIL_NAMES[] = {"name", "size", "stitches", "colors"};
@@ -25,9 +25,9 @@ void show_defaults(show_settings_t *s, unsigned slide_s, unsigned dim_s)
 {
     memset(s, 0, sizeof(*s));
     s->version = SHOW_VERSION;
-    for (int i = 0; i < SHOW_PAGES; i++) {
-        s->order[i] = i;
-    }
+    static const uint8_t order[SHOW_PAGES] = {SHOW_CODE, SHOW_STORAGE, SHOW_DESIGN, SHOW_ADDRESS,
+                                              SHOW_WIFI, SHOW_LABEL,   SHOW_PICTURE};
+    memcpy(s->order, order, sizeof(order));
     s->on = 1 << SHOW_CODE | 1 << SHOW_STORAGE | 1 << SHOW_DESIGN;
     s->whole_drive = 1;
     s->inside = 1;
@@ -35,6 +35,23 @@ void show_defaults(show_settings_t *s, unsigned slide_s, unsigned dim_s)
     s->details = SHOW_ALL_DETAILS;
     s->slide_s = slide_s;
     s->dim_s = dim_s;
+}
+
+/* Version 1 had no Wi-Fi page, so its order was a byte shorter. The padding before slide_s made up
+   for that: the size and everything from slide_s on are the same. */
+#define V1_PAGES 6
+_Static_assert(SHOW_PAGES == V1_PAGES + 1 && offsetof(show_settings_t, slide_s) == 16, "show_upgrade needs a change");
+
+void show_upgrade(show_settings_t *s)
+{
+    if (s->version != 1) {
+        return;
+    }
+    uint8_t *order = s->order;
+    size_t rest = offsetof(show_settings_t, color) - offsetof(show_settings_t, on) + 1;
+    memmove(order + SHOW_PAGES, order + V1_PAGES, rest);
+    order[V1_PAGES] = SHOW_WIFI;
+    s->version = SHOW_VERSION;
 }
 
 bool show_valid(const show_settings_t *s)

@@ -346,6 +346,7 @@ Between transfers the screen goes through these pages. Tick the ones you want an
 | Storage and machine | Free space, number of designs, whether a machine is connected | on |
 | Designs | A preview with the name, size, stitches and thread colors | on |
 | Web page | A QR code that opens the device's web page | off |
+| Wi-Fi | How strong the signal is, the network's name, the `.local` name and the IP address | off |
 | Your text | Up to 40 characters on a colored patch, such as a name for the device | off |
 | Your picture | A picture that fills the screen, cropped to fit | off |
 
@@ -465,7 +466,7 @@ The screen settings of `/api/display`:
 
 | Setting | Value |
 | --- | --- |
-| `pages` | `code`, `storage`, `design`, `address`, `label` and `picture` in the order shown, separated by commas, with a `-` in front of a page that is off. Pages left out are off |
+| `pages` | `code`, `storage`, `design`, `address`, `wifi`, `label` and `picture` in the order shown, separated by commas, with a `-` in front of a page that is off. Pages left out are off |
 | `from`, `inside` | The designs' folder: `*` for the whole drive, empty for the top level, or a path; `1` to include the folders inside it |
 | `newest` | How many of the newest designs to show, all of them every round. `0` for all designs, 3 a round |
 | `order` | `new` (newest first), `name` or `shuffle` |

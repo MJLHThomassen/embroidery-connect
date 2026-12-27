@@ -146,11 +146,9 @@ static void draw_boot(gfx_t *g)
     centered(g, 67, SMALL, COLOR_ACCENT, "Starting\xe2\x80\xa6");
 }
 
-static void draw_access(const screen_model_t *m, gfx_t *g)
+/* The device's name and IP address, on the bottom two lines. */
+static void draw_where(const screen_model_t *m, gfx_t *g)
 {
-    header(g, &icon_lock, COLOR_ACCENT, "Access code");
-    code_tiles(g, 19, m->code, COLOR_SURFACE, COLOR_TEXT);
-
     /* A name too long for the line is cut before ".local", not through it. */
     const char *suffix = ".local";
     int room = g->w - 2 * MARGIN;
@@ -161,6 +159,60 @@ static void draw_access(const screen_model_t *m, gfx_t *g)
     x += gfx_text_fit(g, x, 53, SMALL, COLOR_TEXT, m->hostname, name_w);
     gfx_text_fit(g, x, 53, SMALL, COLOR_TEXT, suffix, suffix_w);
     centered(g, 67, SMALL, COLOR_MUTED, m->ip);
+}
+
+static void draw_access(const screen_model_t *m, gfx_t *g)
+{
+    header(g, &icon_lock, COLOR_ACCENT, "Access code");
+    code_tiles(g, 19, m->code, COLOR_SURFACE, COLOR_TEXT);
+    draw_where(m, g);
+}
+
+typedef struct {
+    int bars; /* 0-4 */
+    const char *word;
+    uint16_t color;
+    char dbm[12];
+} signal_t;
+
+static void describe_signal(const screen_model_t *m, signal_t *s)
+{
+    static const char *const words[] = {"No signal", "Weak", "Fair", "Good", "Strong"};
+    const int dbm = m->signal;
+    s->bars = dbm == 0 ? 0 : dbm >= -55 ? 4 : dbm >= -67 ? 3 : dbm >= -75 ? 2 : 1;
+    s->word = words[s->bars];
+    s->color = s->bars > 1 ? COLOR_ACCENT : COLOR_AMBER;
+    s->dbm[0] = '\0';
+    if (dbm != 0) {
+        snprintf(s->dbm, sizeof(s->dbm), "%d dBm", dbm);
+    }
+}
+
+#define SIGNAL_W 46
+
+static void signal_bars(gfx_t *g, int x, int bottom, const signal_t *s)
+{
+    for (int i = 0; i < 4; i++) {
+        const int h = 9 + 9 * i;
+        gfx_round_rect(g, x + i * 12, bottom - h, 10, h, 3, i < s->bars ? s->color : COLOR_BORDER);
+    }
+}
+
+static void draw_wifi(const screen_model_t *m, gfx_t *g)
+{
+    signal_t signal;
+    describe_signal(m, &signal);
+    signal_bars(g, MARGIN + 2, 43, &signal);
+
+    const int column = MARGIN + 2 + SIGNAL_W + 7, width = g->w - column - 2;
+    const uint16_t c = signal.bars > 1 ? COLOR_TEXT : signal.color;
+    int x = column + gfx_text_fit(g, column, 7, MEDIUM, c, signal.word, width) + 5;
+    /* The number is for who wants to know: left out rather than cut. */
+    if (gfx_text_width(SMALL, signal.dbm) <= g->w - 1 - x) {
+        gfx_text_fit(g, x, 9, SMALL, COLOR_MUTED, signal.dbm, g->w - x);
+    }
+    gfx_text_wrap(g, column, 24, SMALL, COLOR_TEXT, m->ssid, width, 2, 12, GFX_LEFT);
+    draw_where(m, g);
 }
 
 static void draw_pairing(const screen_model_t *m, gfx_t *g)
@@ -675,6 +727,18 @@ static void portrait_access(const screen_model_t *m, gfx_t *g)
     portrait_ip(m, g, 139);
 }
 
+static void portrait_wifi(const screen_model_t *m, gfx_t *g)
+{
+    signal_t signal;
+    describe_signal(m, &signal);
+    signal_bars(g, (g->w - SIGNAL_W) / 2, 39, &signal);
+    centered(g, 44, fitting(signal.word, g->w - 4), signal.bars > 1 ? COLOR_TEXT : signal.color, signal.word);
+    centered(g, 58, SMALL, COLOR_MUTED, signal.dbm);
+    stacked(g, 73, SMALL, COLOR_TEXT, m->ssid, 2, 12);
+    portrait_hostname(m, g, 113, 98);
+    portrait_ip(m, g, 141);
+}
+
 static void portrait_pairing(const screen_model_t *m, gfx_t *g)
 {
     title_row(g, 6, &icon_lock, COLOR_PAIRING, "Pairing");
@@ -877,6 +941,9 @@ static void draw_portrait(const screen_model_t *m, gfx_t *g)
     case SCREEN_ADDRESS:
         portrait_address(m, g);
         break;
+    case SCREEN_WIFI:
+        portrait_wifi(m, g);
+        break;
     case SCREEN_LABEL:
         draw_label(m, g);
         break;
@@ -947,6 +1014,9 @@ void screens_draw(const screen_model_t *m, gfx_t *g)
         break;
     case SCREEN_ADDRESS:
         draw_address(m, g);
+        break;
+    case SCREEN_WIFI:
+        draw_wifi(m, g);
         break;
     case SCREEN_LABEL:
         draw_label(m, g);
