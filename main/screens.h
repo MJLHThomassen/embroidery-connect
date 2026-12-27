@@ -66,3 +66,6 @@ typedef struct {
 
 /* Draws one strip; call for y0 = 0, 16, ... 64. */
 void screens_draw(const screen_model_t *m, gfx_t *g);
+/* The bar that grows until the next page comes, over the screen's last row, which every page but
+   the user's picture leaves empty. Call it after screens_draw. */
+void screens_draw_bar(gfx_t *g, int width);

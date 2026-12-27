@@ -83,6 +83,7 @@ static screen_model_t s_model, s_drawn;
 static uint16_t *s_strip;
 static bool s_portrait;     // as the panel is set now
 static uint8_t s_backlight; // percent
+static int s_bar;           // pixels of the bar that says when the next page comes
 
 static struct {
     int64_t since_us;
@@ -639,11 +640,32 @@ static int screen_width(void)
     return s_portrait ? GFX_SHORT : GFX_LONG;
 }
 
+static int screen_height(void)
+{
+    return s_portrait ? GFX_LONG : GFX_SHORT;
+}
+
+// How far the bar is. A page that has nothing after it gets none.
+static int bar_width(const show_settings_t *s, int64_t now)
+{
+    int screens = 0;
+    for (int page = 0; page < SHOW_PAGES; page++) {
+        if (show_is_on(s, page) && can_show(s, page)) {
+            screens += page == SHOW_DESIGN ? s_picks.count : 1;
+        }
+    }
+    if (screens < 2 && !s_show.featured) {
+        return 0;
+    }
+    int64_t width = (now - s_show.since_us) * screen_width() / (s->slide_s * 1000000LL);
+    return width > screen_width() ? screen_width() : (int)width;
+}
+
 // old_model slides out to the left while new_model, a screen width behind it, slides in; NULL: only new_model.
 static bool draw_frame(const screen_model_t *old_model, const screen_model_t *new_model, int ox)
 {
     const int w = screen_width();
-    const int height = s_portrait ? GFX_LONG : GFX_SHORT;
+    const int height = screen_height();
     const int strip_h = GFX_STRIP_PIXELS / w;
     for (int y = 0; y < height; y += strip_h) {
         gfx_t g = {.px = s_strip, .w = w, .y0 = y, .h = strip_h, .ox = ox};
@@ -653,6 +675,9 @@ static bool draw_frame(const screen_model_t *old_model, const screen_model_t *ne
             g.ox = ox;
         }
         screens_draw(new_model, &g);
+        if (old_model == NULL) {
+            screens_draw_bar(&g, s_bar);
+        }
         esp_err_t err = lcd_panel_draw_strip(y, strip_h, s_strip);
         if (err != ESP_OK) {
             ESP_LOGW(TAG, "draw: %s", esp_err_to_name(err));
@@ -660,6 +685,19 @@ static bool draw_frame(const screen_model_t *old_model, const screen_model_t *ne
         }
     }
     return true;
+}
+
+// Only the row the bar is on, with what the page has there.
+static void draw_bar_row(void)
+{
+    const int y = screen_height() - 1;
+    gfx_t g = {.px = s_strip, .w = screen_width(), .y0 = y, .h = 1};
+    screens_draw(&s_model, &g);
+    screens_draw_bar(&g, s_bar);
+    esp_err_t err = lcd_panel_draw_strip(y, 1, s_strip);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "draw: %s", esp_err_to_name(err));
+    }
 }
 
 // Timed rather than counted in frames, so that an upload slowing us down only drops frames.
@@ -748,6 +786,7 @@ static void display_task(void *arg)
     uint32_t drawn_generation = 0;
     bool drawn = false;
     int rotation = 0; // as lcd_panel_init left it
+    int drawn_bar = 0;
     unsigned drawn_page = 0; // the slideshow's turn; 0 = not the slideshow
     TickType_t last_wake = xTaskGetTickCount();
 
@@ -785,6 +824,7 @@ static void display_task(void *arg)
         }
 
         unsigned page = slideshow ? s_show.turn : 0;
+        s_bar = slideshow ? bar_width(&settings, now) : 0;
         if (!drawn || memcmp(&s_model, &s_drawn, sizeof(s_model)) != 0 ||
             ((s_model.id == SCREEN_DESIGN || s_model.id == SCREEN_PICTURE) && generation != drawn_generation)) {
             if (page != 0 && drawn_page != 0 && page != drawn_page) {
@@ -798,7 +838,10 @@ static void display_task(void *arg)
             memcpy(&s_drawn, &s_model, sizeof(s_drawn));
             drawn_generation = generation;
             drawn = true;
+        } else if (s_bar != drawn_bar) {
+            draw_bar_row();
         }
+        drawn_bar = s_bar;
         drawn_page = page;
         update_backlight(now, slideshow, settings.dim_s);
         continue_scan(now, transfer.phase != TRANSFER_RECEIVING && transfer.phase != TRANSFER_SAVING);

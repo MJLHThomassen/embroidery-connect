@@ -421,6 +421,19 @@ dialog p {
   aspect-ratio: 0.5;
 }
 
+/* As on the device: how long until the next page, on the screen's last row. */
+.screen-frame {
+  position: relative;
+}
+
+.screen-bar {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  height: 2px;
+  background: #2dd4bf;
+}
+
 .screen-player {
   display: flex;
   align-items: center;
@@ -1856,7 +1869,7 @@ footer .spacer {
   <form id="screenForm" method="dialog">
     <div class="screen-columns">
       <div class="screen-preview">
-        <div class="screen-device" id="screenDevice"><div class="screen-frame"><canvas id="screenCanvas" role="img"></canvas></div></div>
+        <div class="screen-device" id="screenDevice"><div class="screen-frame"><canvas id="screenCanvas" role="img"></canvas><div class="screen-bar" id="screenBar"></div></div></div>
         <div class="screen-player">
           <div><b id="screenCaption"></b><small class="muted" id="screenPlace"></small></div>
           <button type="button" class="secondary" id="screenPrevious" aria-label="Previous page"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -4137,8 +4150,12 @@ function moveScreen(by) {
 }
 
 setInterval(() => {
-  if (screenDialog.open && screenDraft && screenPlaying && performance.now() - screenSince >= screenDraft.slide * 1000) moveScreen(1);
-}, 200);
+  if (!screenDialog.open || !screenDraft) return;
+  const part = (performance.now() - screenSince) / 1000 / screenDraft.slide;
+  const moves = screenPlaying && screenSlides().length > 1;
+  byId("screenBar").style.width = "calc((100% - 20px) * " + (moves ? Math.min(1, part) : 0) + ")";
+  if (screenPlaying && part >= 1) moveScreen(1);
+}, 100);
 
 screenPages.onclick = (event) => {
   const item = event.target.closest("li");

@@ -377,7 +377,7 @@ When it shows what:
 | Joining Wi-Fi | **Joining Wi-Fi**, or **Wi-Fi failed** with the reason |
 | Otherwise | The slideshow |
 
-The slideshow is what you chose under [Customizing the screen](#customizing-the-screen). Unless you changed it, it goes round: the access code (with the `.local` name and IP address), then storage (free space, number of designs, whether a machine is connected), then up to three designs. Each later round shows the next designs. A design you have just sent is shown first. A design screen has a preview, the file name, the size in mm, stitches, a dot for each thread color and its position, such as 2/14; if the file can't be read, it shows the file type, "Can't preview" and the file size instead. Slideshow pages slide from one to the next.
+The slideshow is what you chose under [Customizing the screen](#customizing-the-screen). Unless you changed it, it goes round: the access code (with the `.local` name and IP address), then storage (free space, number of designs, whether a machine is connected), then up to three designs. Each later round shows the next designs. A design you have just sent is shown first. A design screen has a preview, the file name, the size in mm, stitches, a dot for each thread color and its position, such as 2/14; if the file can't be read, it shows the file type, "Can't preview" and the file size instead. Slideshow pages slide from one to the next, and a thin bar along the bottom fills up until the next one comes.
 
 > **Unless you turn that page off, the access code is always in the rotation.** Anyone who can see the screen and is on the same Wi-Fi could send or delete files. With the page off, a press of BOOT still shows the code for 2 minutes.
 

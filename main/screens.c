@@ -956,3 +956,8 @@ void screens_draw(const screen_model_t *m, gfx_t *g)
         break;
     }
 }
+
+void screens_draw_bar(gfx_t *g, int width)
+{
+    gfx_fill(g, 0, (g->w == GFX_SHORT ? GFX_LONG : GFX_SHORT) - 1, width, 1, COLOR_ACCENT);
+}
