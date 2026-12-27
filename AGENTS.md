@@ -20,11 +20,12 @@ ESP-IDF firmware that turns an ESP32-S3 board into a USB flash drive for embroid
 | `main/http_api.c` | The HTTP server, access code, pairing window, CORS, every `/api/*` and `/files` route, and serving `index.html` |
 | `main/wifi_prov.c` | Wi-Fi station and setup access point, captive portal, `/setup`, `/api/scan`, `/api/wifi`, hostname and mDNS, NVS storage of credentials and hostname |
 | `main/status_led.c` | The single status LED (WS2812, APA102 or none) |
-| `main/display.c` | The screen task (T-Dongle-S3): what is shown when, the slideshow, dimming, the saved rotation |
+| `main/display.c` | The screen task (T-Dongle-S3): what is shown when, the slideshow, dimming, the saved rotation and settings, drawing the web page's previews |
+| `main/show.c` | The slideshow's settings: defaults, their form in the web API, which designs they pick (plain C) |
 | `main/screens.c` | Draws each screen from a plain model, in a landscape (160x80) and a portrait (80x160) layout |
 | `main/gfx.c`, `main/font_nunito.c`, `main/icons.c` | Drawing into a strip buffer; the generated Nunito font and icons (don't edit by hand) |
 | `main/lcd_panel.c` | ST7735 setup, pixel transfer and backlight |
-| `main/catalog.c` | The list of designs and their cached previews in the `thumbs` partition |
+| `main/catalog.c` | The list of designs and their cached previews in the `thumbs` partition, and the user's picture for the screen |
 | `main/design_preview.c` | Reads PES, PEC, JEF, DST and EXP files and renders a preview |
 | `main/device_info.c` | The read-only `DEVICE-INFO.TXT` on the drive with the device's address, name and firmware, rewritten only when they change |
 | `main/board.h` | Per-board pins and features, picked by `CONFIG_BOARD_*` |
@@ -70,7 +71,7 @@ Flashing needs download mode, which only a person can do: hold BOOT while pluggi
 - **Never risk the user's files.** Uploads are received completely into RAM (PSRAM where present), then written to a temporary file, read back, verified and renamed. A dropped upload must never touch the drive. Do not weaken this path, and keep the "no automatic format after first setup" rule.
 - **The drive has one owner at a time.** Any file access from the firmware goes through `storage_begin_local()` / `storage_end_local()`, which take the drive away from the machine and give it back with one USB reconnect.
 - **The display never takes the drive while a USB host is attached.** Previews are read before USB starts, while the firmware already holds the drive for a change, or when no host is attached. They live in the `thumbs` partition, never on the user's drive.
-- **`gfx`, `screens` and `design_preview` stay free of ESP-IDF includes**, so they can be tested on a PC.
+- **`gfx`, `screens`, `show` and `design_preview` stay free of ESP-IDF includes**, so they can be tested on a PC.
 - **The web pages ship inside the firmware.** They are single self-contained files: inline CSS, JS and SVG, no external fonts, scripts, images or CDNs. The setup page runs on a network with no internet. Keep them small, and test both light and dark themes and a phone-sized screen.
 - **The API is a contract.** ZigZag Studio's local connection and `tools/manager.html` call it. Don't change or remove a route, field or status code without updating every caller, and document any API change in the README's HTTP API table in the same change.
 - **Access code on everything that reads or changes files.** New routes that touch storage or settings require `X-Access-Code` and answer `401` without it. Only the pages themselves, `/api/status`, CORS preflights and the setup routes are open.

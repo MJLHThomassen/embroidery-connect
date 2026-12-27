@@ -349,20 +349,35 @@ static void draw_design(const screen_model_t *m, gfx_t *g)
     const int column = CARD + 9, width = g->w - column - 2;
     char name[sizeof(m->name)];
     const char *extension = split_name(m->name, name, sizeof(name));
+    if (m->details == 0) {
+        draw_card(m, g, (g->w - CARD) / 2, 3, extension);
+        return;
+    }
     const bool preview = draw_card(m, g, 3, 3, extension);
 
-    int lines = gfx_text_wrap(g, column, 5, SMALL, COLOR_TEXT, name, width, 2, LINE, GFX_LEFT);
-    /* A one-line name leaves air above the details rather than a hole below them. */
-    int y = lines > 1 ? 32 : 27;
+    int y = 5;
+    if (m->details & SHOW_NAME) {
+        int lines = gfx_text_wrap(g, column, 5, SMALL, COLOR_TEXT, name, width, 2, LINE, GFX_LEFT);
+        /* A one-line name leaves air above the details rather than a hole below them. */
+        y = lines > 1 ? 32 : 27;
+    }
     char text[32];
 
     const design_info_t *info = &m->info;
     if (info_known(info)) {
-        format_size(text, sizeof(text), info, width);
-        gfx_text_fit(g, column, y, SMALL, COLOR_MUTED, text, width);
-        format_stitches(text, sizeof(text), info);
-        gfx_text_fit(g, column, y + 12, SMALL, COLOR_MUTED, text, width);
-        draw_swatches(g, column, y + 24, info);
+        if (m->details & SHOW_SIZE) {
+            format_size(text, sizeof(text), info, width);
+            gfx_text_fit(g, column, y, SMALL, COLOR_MUTED, text, width);
+            y += 12;
+        }
+        if (m->details & SHOW_STITCHES) {
+            format_stitches(text, sizeof(text), info);
+            gfx_text_fit(g, column, y, SMALL, COLOR_MUTED, text, width);
+            y += 12;
+        }
+        if (m->details & SHOW_COLORS) {
+            draw_swatches(g, column, y, info);
+        }
     } else {
         format_bytes(text, sizeof(text), m->file_size);
         if (!preview) {
@@ -380,6 +395,11 @@ static void draw_design(const screen_model_t *m, gfx_t *g)
 static int qr_tile_size(int size)
 {
     return (size + 2 * QR_QUIET) * QR_MODULE;
+}
+
+static int qr_size(const screen_model_t *m)
+{
+    return m->qr_size > SCREEN_QR_MAX ? SCREEN_QR_MAX : m->qr_size;
 }
 
 static void draw_qr(const screen_model_t *m, gfx_t *g, int left, int top, int size)
@@ -400,7 +420,7 @@ static void draw_setup(const screen_model_t *m, gfx_t *g)
 {
     char code[10];
     format_code(code, m->code);
-    int size = m->qr_size > SCREEN_QR_MAX ? SCREEN_QR_MAX : m->qr_size;
+    int size = qr_size(m);
 
     if (size == 0) {
         header(g, &icon_wifi, COLOR_ACCENT, "Join Wi-Fi");
@@ -425,6 +445,105 @@ static void draw_setup(const screen_model_t *m, gfx_t *g)
     const gfx_font_t *f = fitting(code, width);
     gfx_fill(g, column, 60, width, 1, COLOR_BORDER);
     gfx_text_fit(g, column, f == MEDIUM ? 65 : 66, f, COLOR_TEXT, code, width);
+}
+
+/* An IP address too wide for max_w breaks after its second dot: head gets the first part and the
+   rest is returned. NULL when all of it is in head. */
+static const char *split_ip(const char *ip, char *head, size_t size, int max_w)
+{
+    const char *second = strchr(ip, '.');
+    second = second != NULL ? strchr(second + 1, '.') : NULL;
+    if (second == NULL || gfx_text_width(SMALL, ip) <= max_w) {
+        snprintf(head, size, "%s", ip);
+        return NULL;
+    }
+    snprintf(head, size, "%.*s", (int)(second + 1 - ip), ip);
+    return second + 1;
+}
+
+/* The web page's address as a QR code, with the same in words beside it. */
+static void draw_address(const screen_model_t *m, gfx_t *g)
+{
+    const int size = qr_size(m), tile = size > 0 ? qr_tile_size(size) : 0;
+    /* A long name makes a code almost as high as the screen, which then needs the margin. */
+    const int left = tile > 70 ? 1 : 6;
+    if (size > 0) {
+        draw_qr(m, g, left, (GFX_SHORT - tile) / 2, size);
+    }
+    const int column = size > 0 ? left + tile + 7 : MARGIN + 2, width = g->w - column - 2;
+    gfx_icon(g, column, 8, &icon_wifi, COLOR_ACCENT);
+    gfx_text_fit(g, column + 15, 10, SMALL, COLOR_ACCENT, "Web page", width - 15);
+
+    /* The lines move together when the name and the IP address both need two of them. */
+    char head[sizeof(m->ip)];
+    const char *tail = split_ip(m->ip, head, sizeof(head), width);
+    const int lines = gfx_text_wrap(NULL, 0, 0, SMALL, 0, m->hostname, width, 2, 12, GFX_LEFT);
+    const bool tight = lines > 1 && tail != NULL;
+    const int pitch = tight ? 11 : 12, top = tight ? 24 : 28;
+    gfx_text_wrap(g, column, top, SMALL, COLOR_TEXT, m->hostname, width, 2, pitch, GFX_LEFT);
+    gfx_text_fit(g, column, top + lines * pitch, SMALL, COLOR_TEXT, ".local", width);
+    const int ip = tail != NULL ? 69 - pitch : lines > 1 ? 67 : 63;
+    gfx_text_fit(g, column, ip, SMALL, COLOR_MUTED, head, width);
+    if (tail != NULL) {
+        gfx_text_fit(g, column, 69, SMALL, COLOR_MUTED, tail, width);
+    }
+}
+
+/* The user's own text on what looks like a sewn-on patch. */
+static void draw_label(const screen_model_t *m, gfx_t *g)
+{
+    static const struct {
+        uint16_t cloth, ink;
+    } patches[SHOW_LABEL_COLORS] = {
+        [SHOW_TEAL] = {COLOR_ACCENT, GFX_RGB(4, 47, 46)},
+        [SHOW_AMBER] = {COLOR_AMBER, GFX_RGB(69, 26, 3)},
+        [SHOW_PINK] = {GFX_RGB(249, 168, 212), GFX_RGB(80, 7, 36)},
+        [SHOW_PURPLE] = {COLOR_PAIRING, GFX_RGB(46, 16, 101)},
+        [SHOW_WHITE] = {COLOR_TEXT, GFX_RGB(28, 25, 23)},
+    };
+    const bool upright = g->w == GFX_SHORT;
+    const int w = g->w, h = upright ? GFX_LONG : GFX_SHORT;
+    const int color = m->color < SHOW_LABEL_COLORS ? m->color : SHOW_TEAL;
+    const uint16_t cloth = patches[color].cloth, ink = patches[color].ink;
+    gfx_round_rect(g, 2, 2, w - 4, h - 4, 10, cloth);
+    const uint16_t thread = gfx_mix(cloth, ink, 170);
+    for (int x = 15; x + 5 <= w - 14; x += 9) {
+        gfx_fill(g, x, 6, 5, 2, thread);
+        gfx_fill(g, x, h - 8, 5, 2, thread);
+    }
+    for (int y = 15; y + 5 <= h - 14; y += 9) {
+        gfx_fill(g, 6, y, 2, 5, thread);
+        gfx_fill(g, w - 8, y, 2, 5, thread);
+    }
+
+    const int room = w - (upright ? 20 : 28);
+    const int medium_lines = upright ? 7 : 3, small_lines = upright ? 7 : 4;
+    /* The larger font, unless that would break a word or run out of lines. */
+    bool fits = gfx_text_wrap(NULL, 0, 0, MEDIUM, 0, m->text, room, medium_lines + 1, 17, GFX_CENTER) <= medium_lines;
+    char word[sizeof(m->text)];
+    for (const char *c = m->text; fits && *c != '\0';) {
+        size_t length = strcspn(c, " ");
+        memcpy(word, c, length);
+        word[length] = '\0';
+        fits = gfx_text_width(MEDIUM, word) <= room;
+        c += length + strspn(c + length, " ");
+    }
+    const gfx_font_t *f = fits ? MEDIUM : SMALL;
+    const int pitch = fits ? 17 : LINE, most = fits ? medium_lines : small_lines;
+    int lines = gfx_text_wrap(NULL, 0, 0, f, 0, m->text, room, most, pitch, GFX_CENTER);
+    int y = (h - ((lines - 1) * pitch + f->cap_height)) / 2;
+    gfx_text_wrap(g, (w - room) / 2, y, f, ink, m->text, room, most, pitch, GFX_CENTER);
+}
+
+static void draw_picture(const screen_model_t *m, gfx_t *g)
+{
+    const int h = g->w == GFX_SHORT ? GFX_LONG : GFX_SHORT;
+    if (m->picture != NULL) {
+        gfx_image(g, 0, 0, g->w, h, 0, m->picture);
+        return;
+    }
+    gfx_icon(g, (g->w - icon_file.w) / 2, h / 2 - 26, &icon_file, COLOR_MUTED);
+    centered(g, h / 2 + 14, SMALL, COLOR_MUTED, "No picture");
 }
 
 /* The reasons come in lower case, to follow a colon on the web page. */
@@ -517,36 +636,43 @@ static void portrait_boot(gfx_t *g)
     centered(g, 122, SMALL, COLOR_ACCENT, "Starting\xe2\x80\xa6");
 }
 
+/* The name breaks at its dashes, and ".local" keeps a line of its own when they don't fit one. */
+static void portrait_hostname(const screen_model_t *m, gfx_t *g, int one_line_y, int top)
+{
+    char address[sizeof(m->hostname) + 8];
+    snprintf(address, sizeof(address), "%s.local", m->hostname);
+    const int room = g->w - 4;
+    if (gfx_text_width(SMALL, address) <= room) {
+        centered_at(g, g->w / 2, one_line_y, SMALL, COLOR_TEXT, address, room);
+        return;
+    }
+    int lines = gfx_text_wrap(NULL, 0, 0, SMALL, 0, m->hostname, room, 2, LINE, GFX_CENTER);
+    int y = lines > 1 ? top : top + 6;
+    stacked(g, y, SMALL, COLOR_TEXT, m->hostname, 2, LINE);
+    centered(g, y + lines * LINE, SMALL, COLOR_TEXT, ".local");
+}
+
+static void portrait_ip(const screen_model_t *m, gfx_t *g, int y)
+{
+    const int room = g->w - 4;
+    char head[sizeof(m->ip)];
+    const char *tail = split_ip(m->ip, head, sizeof(head), room);
+    if (tail == NULL) {
+        centered_at(g, g->w / 2, y, SMALL, COLOR_MUTED, head, room);
+        return;
+    }
+    centered(g, y - 4, SMALL, COLOR_MUTED, head);
+    centered(g, y + 8, SMALL, COLOR_MUTED, tail);
+}
+
 static void portrait_access(const screen_model_t *m, gfx_t *g)
 {
     gfx_icon(g, (g->w - icon_lock.w) / 2, 3, &icon_lock, COLOR_ACCENT);
     centered(g, 18, SMALL, COLOR_ACCENT, "Access code");
     code_grid(g, 30, m->code, COLOR_SURFACE, COLOR_TEXT);
 
-    /* The name breaks at its dashes, and ".local" keeps a line of its own when they don't fit one. */
-    char address[sizeof(m->hostname) + 8];
-    snprintf(address, sizeof(address), "%s.local", m->hostname);
-    const int room = g->w - 4;
-    if (gfx_text_width(SMALL, address) <= room) {
-        centered_at(g, g->w / 2, 104, SMALL, COLOR_TEXT, address, room);
-    } else {
-        int lines = gfx_text_wrap(NULL, 0, 0, SMALL, 0, m->hostname, room, 2, LINE, GFX_CENTER);
-        int y = lines > 1 ? 91 : 97;
-        stacked(g, y, SMALL, COLOR_TEXT, m->hostname, 2, LINE);
-        centered(g, y + lines * LINE, SMALL, COLOR_TEXT, ".local");
-    }
-
-    /* An address too wide for the screen breaks after its second dot. */
-    const char *second = strchr(m->ip, '.');
-    second = second != NULL ? strchr(second + 1, '.') : NULL;
-    if (second == NULL || gfx_text_width(SMALL, m->ip) <= room) {
-        centered_at(g, g->w / 2, 139, SMALL, COLOR_MUTED, m->ip, room);
-    } else {
-        char head[sizeof(m->ip)];
-        snprintf(head, sizeof(head), "%.*s", (int)(second + 1 - m->ip), m->ip);
-        centered(g, 135, SMALL, COLOR_MUTED, head);
-        centered(g, 147, SMALL, COLOR_MUTED, second + 1);
-    }
+    portrait_hostname(m, g, 104, 91);
+    portrait_ip(m, g, 139);
 }
 
 static void portrait_pairing(const screen_model_t *m, gfx_t *g)
@@ -596,23 +722,38 @@ static void portrait_storage(const screen_model_t *m, gfx_t *g)
 
 static void portrait_design(const screen_model_t *m, gfx_t *g)
 {
-    const int card = 74, left = (g->w - card) / 2;
+    const int left = (g->w - CARD) / 2;
     char name[sizeof(m->name)];
     const char *extension = split_name(m->name, name, sizeof(name));
+    if (m->details == 0) {
+        draw_card(m, g, left, (GFX_LONG - CARD) / 2, extension);
+        return;
+    }
     const bool preview = draw_card(m, g, left, 3, extension);
 
     const int room = g->w - 2;
-    int lines = gfx_text_wrap(g, 1, 82, SMALL, COLOR_TEXT, name, room, 2, LINE, GFX_CENTER);
-    int y = lines > 1 ? 108 : 101;
+    int y = 82;
+    if (m->details & SHOW_NAME) {
+        int lines = gfx_text_wrap(g, 1, 82, SMALL, COLOR_TEXT, name, room, 2, LINE, GFX_CENTER);
+        y = lines > 1 ? 108 : 101;
+    }
 
     const design_info_t *info = &m->info;
     char text[32];
     if (info_known(info)) {
-        format_size(text, sizeof(text), info, room);
-        centered_at(g, g->w / 2, y, SMALL, COLOR_MUTED, text, room);
-        format_stitches(text, sizeof(text), info);
-        centered_at(g, g->w / 2, y + 12, SMALL, COLOR_MUTED, text, room);
-        draw_swatches(g, (g->w - swatches_width(info)) / 2, y + 25, info);
+        if (m->details & SHOW_SIZE) {
+            format_size(text, sizeof(text), info, room);
+            centered_at(g, g->w / 2, y, SMALL, COLOR_MUTED, text, room);
+            y += 12;
+        }
+        if (m->details & SHOW_STITCHES) {
+            format_stitches(text, sizeof(text), info);
+            centered_at(g, g->w / 2, y, SMALL, COLOR_MUTED, text, room);
+            y += 12;
+        }
+        if (m->details & SHOW_COLORS) {
+            draw_swatches(g, (g->w - swatches_width(info)) / 2, y + 1, info);
+        }
     } else {
         format_bytes(text, sizeof(text), m->file_size);
         if (!preview) {
@@ -627,7 +768,7 @@ static void portrait_setup(const screen_model_t *m, gfx_t *g)
 {
     char code[10];
     format_code(code, m->code);
-    int size = m->qr_size > SCREEN_QR_MAX ? SCREEN_QR_MAX : m->qr_size;
+    int size = qr_size(m);
 
     if (size == 0) {
         title_row(g, 8, &icon_wifi, COLOR_ACCENT, "Join Wi-Fi");
@@ -644,6 +785,19 @@ static void portrait_setup(const screen_model_t *m, gfx_t *g)
     stacked(g, 99, SMALL, COLOR_TEXT, m->ssid, 3, LINE);
     gfx_fill(g, 4, 141, g->w - 8, 1, COLOR_BORDER);
     centered_at(g, g->w / 2, 146, fitting(code, g->w - 4), COLOR_TEXT, code, g->w - 4);
+}
+
+static void portrait_address(const screen_model_t *m, gfx_t *g)
+{
+    const int size = qr_size(m), tile = size > 0 ? qr_tile_size(size) : 0;
+    /* A long name's larger code pushes the text down. */
+    const int over = tile > 62 ? tile - 62 : 0, down = over > 8 ? 5 : over / 2;
+    title_row(g, 5 - down / 2, &icon_wifi, COLOR_ACCENT, "Web page");
+    if (size > 0) {
+        draw_qr(m, g, (g->w - tile) / 2, 23 - down, size);
+    }
+    portrait_hostname(m, g, 110 + down / 2, 94 + down);
+    portrait_ip(m, g, 141);
 }
 
 static void portrait_receiving(const screen_model_t *m, gfx_t *g)
@@ -720,6 +874,15 @@ static void draw_portrait(const screen_model_t *m, gfx_t *g)
     case SCREEN_DESIGN:
         portrait_design(m, g);
         break;
+    case SCREEN_ADDRESS:
+        portrait_address(m, g);
+        break;
+    case SCREEN_LABEL:
+        draw_label(m, g);
+        break;
+    case SCREEN_PICTURE:
+        draw_picture(m, g);
+        break;
     }
 }
 
@@ -781,6 +944,15 @@ void screens_draw(const screen_model_t *m, gfx_t *g)
         break;
     case SCREEN_DESIGN:
         draw_design(m, g);
+        break;
+    case SCREEN_ADDRESS:
+        draw_address(m, g);
+        break;
+    case SCREEN_LABEL:
+        draw_label(m, g);
+        break;
+    case SCREEN_PICTURE:
+        draw_picture(m, g);
         break;
     }
 }

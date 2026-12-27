@@ -5,6 +5,7 @@
 
 #include "design_preview.h"
 #include "gfx.h"
+#include "show.h"
 
 typedef enum {
     SCREEN_BOOT,
@@ -22,6 +23,9 @@ typedef enum {
     SCREEN_ACCESS,
     SCREEN_STORAGE,
     SCREEN_DESIGN,
+    SCREEN_ADDRESS,
+    SCREEN_LABEL,
+    SCREEN_PICTURE,
 } screen_id_t;
 
 #define SCREEN_QR_MAX 33
@@ -48,7 +52,11 @@ typedef struct {
     design_info_t info; /* all zero = unknown */
     bool has_preview;
     const uint16_t *preview;
-    uint16_t position, position_total; /* "2/14" */
+    uint16_t position, position_total; /* "2/14"; no total, no position */
+    uint8_t details;                   /* what stands next to the design: SHOW_NAME and so on */
+    char text[SHOW_TEXT_BUF];          /* the label */
+    uint8_t color;                     /* the label's, a show_color_t */
+    const uint16_t *picture;           /* fills the screen, so it is for one orientation; NULL = none */
     uint8_t qr_size;                   /* 0 = no QR */
     /* module (x, y) is dark if qr[y][x / 8] & (0x80 >> (x % 8)) */
     uint8_t qr[SCREEN_QR_MAX][(SCREEN_QR_MAX + 7) / 8];

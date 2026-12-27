@@ -334,9 +334,28 @@ The same screens have their own layout for a device that sits vertically:
 
 These pictures are rendered from the firmware's drawing code with made-up data, not photos of a device.
 
-### Rotating the screen
+### Customizing the screen
 
-To suit the way the device sits in your USB port, open its web page, press **Rotate screen** at the bottom, and pick one of four ways. The screen turns right away, and the device remembers the choice across restarts and Forget Wi-Fi.
+Open the device's web page and press **Customize screen** at the bottom. A preview, drawn by the device itself, shows what you get before you save. The device remembers it all across restarts and Forget Wi-Fi.
+
+Between transfers the screen goes through these pages. Tick the ones you want and put them in order:
+
+| Page | Shows | At first |
+| --- | --- | --- |
+| Access code | The code, the `.local` name and the IP address | on |
+| Storage and machine | Free space, number of designs, whether a machine is connected | on |
+| Designs | A preview with the name, size, stitches and thread colors | on |
+| Web page | A QR code that opens the device's web page | off |
+| Your text | Up to 40 characters on a colored patch, such as a name for the device | off |
+| Your picture | A picture that fills the screen, cropped to fit | off |
+
+For **Designs** you choose where they come from (the whole drive, only the top level, or one folder with or without the folders inside it), which ones (all, 3 each time the page comes round, or only the newest 1, 3, 5 or 10), the order, and what stands next to the picture. "Newest" goes by when the device first saw a design, as it has no clock; a design you move or rename counts as new.
+
+A page with nothing to show, such as an empty folder, is skipped. You can also set how long each page stays and when the screen dims.
+
+Your picture is kept in the device's own memory, not on the drive. While there is one, there is room for 5 fewer design previews.
+
+To suit the way the device sits in your USB port, pick one of four ways:
 
 | Choice | Rotation | USB plug |
 | --- | --- | --- |
@@ -358,13 +377,13 @@ When it shows what:
 | Joining Wi-Fi | **Joining Wi-Fi**, or **Wi-Fi failed** with the reason |
 | Otherwise | The slideshow |
 
-The slideshow goes round: the access code (with the `.local` name and IP address), then storage (free space, number of designs, whether a machine is connected), then up to three designs. Each later round shows the next designs. A design you have just sent is shown first. A design screen has a preview, the file name, the size in mm, stitches, a dot for each thread color and its position, such as 2/14; if the file can't be read, it shows the file type, "Can't preview" and the file size instead. Slideshow pages slide from one to the next.
+The slideshow is what you chose under [Customizing the screen](#customizing-the-screen). Unless you changed it, it goes round: the access code (with the `.local` name and IP address), then storage (free space, number of designs, whether a machine is connected), then up to three designs. Each later round shows the next designs. A design you have just sent is shown first. A design screen has a preview, the file name, the size in mm, stitches, a dot for each thread color and its position, such as 2/14; if the file can't be read, it shows the file type, "Can't preview" and the file size instead. Slideshow pages slide from one to the next.
 
-> **The access code is always visible in the rotation.** Anyone who can see the screen and is on the same Wi-Fi could send or delete files.
+> **Unless you turn that page off, the access code is always in the rotation.** Anyone who can see the screen and is on the same Wi-Fi could send or delete files. With the page off, a press of BOOT still shows the code for 2 minutes.
 
 The setup QR code is small. The network name is next to it in case a phone can't scan it.
 
-The screen dims after 5 minutes without activity. Pressing BOOT, a transfer, a change of screen (other than the slideshow moving on) or a machine connecting or disconnecting wakes it. It stays bright during setup and pairing.
+The screen dims after 5 minutes without activity, unless you chose another time. Pressing BOOT, a transfer, a change of screen (other than the slideshow moving on) or a machine connecting or disconnecting wakes it. It stays bright during setup and pairing.
 
 ### Design previews
 
@@ -379,8 +398,8 @@ Under **Embroidery Connect** in `idf.py menuconfig`:
 | Option | Default | Does |
 | --- | --- | --- |
 | `EC_DISPLAY_ROTATION_CHOICE` | 0 | Screen rotation (0, 90, 180 or 270 degrees clockwise) until one is picked on the web page |
-| `EC_DISPLAY_SLIDE_S` | 5 | Seconds per slide (2 to 60) |
-| `EC_DISPLAY_DIM_AFTER_S` | 300 | Idle seconds before the screen dims to 10 % (0 = never) |
+| `EC_DISPLAY_SLIDE_S` | 5 | Seconds per slide (2 to 60) until it is set on the web page |
+| `EC_DISPLAY_DIM_AFTER_S` | 300 | Idle seconds before the screen dims to 10 % (0 = never) until it is set on the web page |
 
 ## TF card
 
@@ -435,7 +454,25 @@ Responses carry CORS headers (`Access-Control-Allow-Origin` echoes the request's
 | `POST /api/forget-wifi` | yes | Forget Wi-Fi and restart into setup | 202, 401 |
 | `POST /api/hostname?name=` | yes | Rename the device (`<name>.local`); an empty name restores the default. Kept across restarts and Forget Wi-Fi | 200, 400, 401 |
 | `POST /api/machine?id=` | yes | Remember which machine the device is plugged into: up to 32 characters of `a-z`, `0-9` and `-`; an empty id clears it. The device only stores the id (the web page knows the machines). Answers `{"machine":"..."}`. Kept across restarts and Forget Wi-Fi | 200, 400, 401, 500 |
-| `POST /api/display?rotation=` | yes | Rotate the screen: `0`, `90`, `180` or `270` degrees clockwise. Kept across restarts and Forget Wi-Fi | 200, 400, 401, 404 (no screen), 500 |
+| `GET /api/display` | yes | What the screen shows: the settings below, `picture` (`true` if there is one) and `designs` (paths with a preview, newest first) | 200, 401, 404 (no screen) |
+| `POST /api/display?rotation=` | yes | Change one or more screen settings, in the address or as a form in the body; see below. `rotation` is `0`, `90`, `180` or `270` degrees clockwise. Kept across restarts and Forget Wi-Fi | 200 (the settings), 400, 401, 404 (no screen), 500 |
+| `POST /api/display/preview` | yes | Draw one page without saving: `page` and `upright` (`0` or `1`), for a design also `design` (its path), `position` and `total`, and any settings to try. Answers 25,600 bytes: RGB565 pixels in little endian, 160x80, or 80x160 when upright | 200, 400, 401, 404 (no screen or design), 500 |
+| `GET /api/display/thumb?path=` | yes | A design's preview from the device's memory, 72x72 RGB565 in little endian. Doesn't take the drive from the machine | 200, 400, 401, 404 |
+| `POST /api/display/picture` | yes | The picture for the `picture` page: 51,200 bytes of RGB565 in little endian, 160x80 and then 80x160. A failed upload leaves no picture | 204, 400, 401, 404 (no screen), 500 |
+| `DELETE /api/display/picture` | yes | Remove the picture | 204, 401, 404 (no screen), 500 |
+
+The screen settings of `/api/display`:
+
+| Setting | Value |
+| --- | --- |
+| `pages` | `code`, `storage`, `design`, `address`, `label` and `picture` in the order shown, separated by commas, with a `-` in front of a page that is off. Pages left out are off |
+| `from`, `inside` | The designs' folder: `*` for the whole drive, empty for the top level, or a path; `1` to include the folders inside it |
+| `newest` | How many of the newest designs to show, all of them every round. `0` for all designs, 3 a round |
+| `order` | `new` (newest first), `name` or `shuffle` |
+| `fresh` | `1` to show a design as soon as it is sent |
+| `details` | What stands next to a design: any of `name`, `size`, `stitches` and `colors`, separated by commas |
+| `text`, `color` | The label: up to 40 characters, and `teal`, `amber`, `pink`, `purple` or `white` |
+| `slide`, `dim` | Seconds per page (2 to 3600), and idle seconds before the screen dims (`0` for never) |
 
 `GET /api/status` returns `board`, `storage`, `storageOk`, `fs` (`FAT12`, `FAT16`, `FAT32`, `exFAT` or `unknown`), `formatRecommended` (`true` when the internal drive is FAT12), `ip`, `name`, `hostname`, `machine` (the id set with `/api/machine`, empty when not set), `usbHost`, `busy` (the drive is away from the machine, including the short wait and reconnect after a change), `uptime` (seconds), `reset` (why the stick last started: `power-on`, `brownout`, `panic`, `watchdog`, `software` or `other`), `net` (`setup`, `connecting` or `online`) and `pairing` (`true` while the pairing window is open). `code` is included only while `pairing` is `true` or the setup network is up. `wifiError` appears after a failed join. `rotation` (the screen's, in degrees) appears only on boards with a screen.
 
