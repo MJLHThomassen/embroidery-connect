@@ -43,6 +43,22 @@ static const gfx_font_t *fitting(const char *text, int max_w)
     return gfx_text_width(MEDIUM, text) <= max_w ? MEDIUM : SMALL;
 }
 
+/* The IP address on one line, whatever its length: at worst 78 pixels wide. */
+static void ip_line(gfx_t *g, int x, int y, const char *ip, int max_w, gfx_align_t align)
+{
+    const gfx_font_t *f = SMALL;
+    if (gfx_text_width(f, ip) > max_w) {
+        f = &gfx_font_tiny;
+        y += SMALL->cap_height - f->cap_height; /* on the same baseline */
+    }
+    const int w = gfx_text_width(f, ip), last = g->w - 1 - w;
+    if (align == GFX_CENTER) {
+        x += (max_w - w) / 2;
+    }
+    x = x > last ? last : x; /* closer to a large QR code rather than cut */
+    gfx_text_fit(g, x, y, f, COLOR_MUTED, ip, g->w - x);
+}
+
 static void header(gfx_t *g, const gfx_icon_t *icon, uint16_t c, const char *title)
 {
     gfx_icon(g, MARGIN + 2, 3, icon, c);
@@ -499,20 +515,6 @@ static void draw_setup(const screen_model_t *m, gfx_t *g)
     gfx_text_fit(g, column, f == MEDIUM ? 65 : 66, f, COLOR_TEXT, code, width);
 }
 
-/* An IP address too wide for max_w breaks after its second dot: head gets the first part and the
-   rest is returned. NULL when all of it is in head. */
-static const char *split_ip(const char *ip, char *head, size_t size, int max_w)
-{
-    const char *second = strchr(ip, '.');
-    second = second != NULL ? strchr(second + 1, '.') : NULL;
-    if (second == NULL || gfx_text_width(SMALL, ip) <= max_w) {
-        snprintf(head, size, "%s", ip);
-        return NULL;
-    }
-    snprintf(head, size, "%.*s", (int)(second + 1 - ip), ip);
-    return second + 1;
-}
-
 /* The web page's address as a QR code, with the same in words beside it. */
 static void draw_address(const screen_model_t *m, gfx_t *g)
 {
@@ -526,19 +528,9 @@ static void draw_address(const screen_model_t *m, gfx_t *g)
     gfx_icon(g, column, 8, &icon_wifi, COLOR_ACCENT);
     gfx_text_fit(g, column + 15, 10, SMALL, COLOR_ACCENT, "Web page", width - 15);
 
-    /* The lines move together when the name and the IP address both need two of them. */
-    char head[sizeof(m->ip)];
-    const char *tail = split_ip(m->ip, head, sizeof(head), width);
-    const int lines = gfx_text_wrap(NULL, 0, 0, SMALL, 0, m->hostname, width, 2, 12, GFX_LEFT);
-    const bool tight = lines > 1 && tail != NULL;
-    const int pitch = tight ? 11 : 12, top = tight ? 24 : 28;
-    gfx_text_wrap(g, column, top, SMALL, COLOR_TEXT, m->hostname, width, 2, pitch, GFX_LEFT);
-    gfx_text_fit(g, column, top + lines * pitch, SMALL, COLOR_TEXT, ".local", width);
-    const int ip = tail != NULL ? 69 - pitch : lines > 1 ? 67 : 63;
-    gfx_text_fit(g, column, ip, SMALL, COLOR_MUTED, head, width);
-    if (tail != NULL) {
-        gfx_text_fit(g, column, 69, SMALL, COLOR_MUTED, tail, width);
-    }
+    const int lines = gfx_text_wrap(g, column, 28, SMALL, COLOR_TEXT, m->hostname, width, 2, 12, GFX_LEFT);
+    gfx_text_fit(g, column, 28 + lines * 12, SMALL, COLOR_TEXT, ".local", width);
+    ip_line(g, column, lines > 1 ? 67 : 63, m->ip, width, GFX_LEFT);
 }
 
 /* The user's own text on what looks like a sewn-on patch. */
@@ -706,15 +698,7 @@ static void portrait_hostname(const screen_model_t *m, gfx_t *g, int one_line_y,
 
 static void portrait_ip(const screen_model_t *m, gfx_t *g, int y)
 {
-    const int room = g->w - 4;
-    char head[sizeof(m->ip)];
-    const char *tail = split_ip(m->ip, head, sizeof(head), room);
-    if (tail == NULL) {
-        centered_at(g, g->w / 2, y, SMALL, COLOR_MUTED, head, room);
-        return;
-    }
-    centered(g, y - 4, SMALL, COLOR_MUTED, head);
-    centered(g, y + 8, SMALL, COLOR_MUTED, tail);
+    ip_line(g, 2, y, m->ip, g->w - 4, GFX_CENTER);
 }
 
 static void portrait_access(const screen_model_t *m, gfx_t *g)
