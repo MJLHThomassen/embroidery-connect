@@ -350,11 +350,374 @@ dialog p {
   gap: 8px;
 }
 
-/* The "Rotate screen" dialog: four radio buttons drawn as pictures. */
+/* The "Customize screen" dialog: the screen on the left, the settings on the right; below each
+   other on phones. */
+#screenDialog {
+  width: min(860px, calc(100vw - 32px));
+}
+
+.screen-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px 28px;
+}
+
+.screen-preview {
+  flex: 1 1 min(340px, 100%);
+  min-width: 0;
+}
+
+.screen-settings {
+  flex: 999 1 min(390px, 100%);
+  min-width: 0;
+}
+
+.screen-device {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.screen-device::before {
+  content: "";
+  flex: none;
+  width: 18px;
+  height: 66px;
+  border-radius: 2px;
+  background: #b8b4b0;
+}
+
+/* Where the USB plug is, named by the rotation. */
+.screen-device[data-rotation="0"] { flex-direction: row-reverse; }
+.screen-device[data-rotation="90"] { flex-direction: column; }
+.screen-device[data-rotation="270"] { flex-direction: column-reverse; }
+.screen-device[data-rotation="90"]::before,
+.screen-device[data-rotation="270"]::before {
+  width: 66px;
+  height: 18px;
+}
+
+.screen-frame {
+  min-width: 0;
+  padding: 10px;
+  border-radius: 16px;
+  background: #2b2927;
+  box-shadow: inset 0 0 0 1px #4a4643;
+}
+
+.screen-frame canvas {
+  display: block;
+  width: 320px;
+  max-width: 100%;
+  aspect-ratio: 2;
+  border-radius: 3px;
+  background: #080808;
+  image-rendering: pixelated;
+}
+
+.screen-frame canvas.upright {
+  width: 160px;
+  aspect-ratio: 0.5;
+}
+
+/* As on the device: how long until the next page, on the screen's last row. */
+.screen-frame {
+  position: relative;
+}
+
+.screen-bar {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  height: 2px;
+  background: #2dd4bf;
+}
+
+.screen-player {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.screen-player div {
+  flex: 1;
+  min-width: 0;
+}
+
+.screen-player b,
+.screen-player small {
+  display: block;
+}
+
+.screen-player button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+
+#screenDialog fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#screenDialog legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+#screenDialog h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+#screenDialog p {
+  margin: 0 0 8px;
+}
+
+#screenDialog label.muted select,
+#screenDialog label.muted input {
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin-top: 4px;
+  color: var(--text);
+}
+
+.screen-pages {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  list-style: none;
+  overflow: hidden;
+}
+
+.screen-pages > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.screen-pages > li.open {
+  background: var(--selected);
+}
+
+.screen-page {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+}
+
+#screenDialog input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+button.screen-open {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+
+.screen-open canvas {
+  flex: none;
+  width: 80px;
+  height: 40px;
+  border-radius: 4px;
+  background: #080808;
+}
+
+.screen-open canvas.upright {
+  width: 32px;
+  height: 64px;
+}
+
+li.off .screen-open canvas {
+  opacity: 0.45;
+}
+
+.screen-open > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.screen-open > span > span {
+  display: block;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.screen-open .edit {
+  color: var(--accent);
+  font-size: 13px;
+}
+
+button.screen-move {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+
+button.screen-move:disabled {
+  opacity: 0.25;
+}
+
+.screen-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 12px 14px 40px;
+}
+
+.screen-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+}
+
+.screen-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.screen-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.screen-matches {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.screen-matches div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.screen-matches div:empty {
+  display: none;
+}
+
+.screen-matches canvas {
+  width: 32px;
+  height: 32px;
+  border-radius: 5px;
+  background: #f4efe6;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.screen-colors {
+  display: flex;
+  gap: 4px;
+  margin-left: -6px;
+}
+
+.screen-colors label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+}
+
+#screenDialog .screen-colors input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.screen-colors span {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border), 0 0 0 3px var(--surface);
+}
+
+.screen-colors input:checked + span {
+  box-shadow: 0 0 0 1px var(--border), 0 0 0 3px var(--surface), 0 0 0 5px var(--accent);
+}
+
+.screen-colors input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+
+.screen-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.screen-save .dialog-message {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  text-align: right;
+}
+
+/* The message gets a line of its own on phones, and rows a smaller picture. */
+@media (max-width: 599px) {
+  .screen-save .dialog-message {
+    order: -1;
+    flex-basis: 100%;
+  }
+  #screenReset {
+    margin-right: auto;
+  }
+  .screen-open canvas {
+    width: 64px;
+    height: 32px;
+  }
+}
+
+/* How the device sits in the USB port: four radio buttons drawn as pictures. */
 .rotation-choices {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .rotation-choices label {
@@ -374,7 +737,7 @@ dialog p {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 8px 6px 10px;
+  padding: 6px 2px 8px;
   border: 1px solid var(--border);
   border-radius: 10px;
   text-align: center;
@@ -396,17 +759,13 @@ dialog p {
 }
 
 .rotation-choices svg {
-  width: 72px;
-  height: 72px;
+  width: 68px;
+  max-width: 100%;
 }
 
 .rotation-choices b {
-  font-size: 13px;
-}
-
-.rotation-choices small {
-  color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.25;
 }
 
 /* "28.1 GB free" on the left, "of 28.9 GB" on the right; wraps on phones. */
@@ -1535,14 +1894,144 @@ footer .spacer {
   </form>
 </dialog>
 
-<dialog id="rotateDialog" aria-labelledby="rotateTitle">
-  <h2 id="rotateTitle">Rotate screen</h2>
-  <p class="muted">Pick the way the device sits in your USB port. Its screen turns right away.</p>
-  <div class="rotation-choices" id="rotationChoices" role="radiogroup" aria-labelledby="rotateTitle"></div>
-  <div class="dialog-message muted" id="rotateMessage" role="status"></div>
-  <div class="dialog-buttons">
-    <button type="button" id="rotateClose">Done</button>
-  </div>
+<dialog id="screenDialog" aria-labelledby="screenTitle">
+  <h2 id="screenTitle">Customize screen</h2>
+  <p class="muted">Choose what the device shows while it waits for a design.</p>
+  <form id="screenForm" method="dialog">
+    <div class="screen-columns">
+      <div class="screen-preview">
+        <div class="screen-device" id="screenDevice"><div class="screen-frame"><canvas id="screenCanvas" role="img"></canvas><div class="screen-bar" id="screenBar"></div></div></div>
+        <div class="screen-player">
+          <div><b id="screenCaption"></b><small class="muted" id="screenPlace"></small></div>
+          <button type="button" class="secondary" id="screenPrevious" aria-label="Previous page"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
+          <button type="button" class="secondary" id="screenPlay"></button>
+          <button type="button" class="secondary" id="screenNext" aria-label="Next page"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div>
+        <fieldset>
+          <legend class="muted">How the device sits in the USB port</legend>
+          <div class="rotation-choices" id="rotationChoices"></div>
+        </fieldset>
+      </div>
+      <div class="screen-settings">
+        <h3>Pages</h3>
+        <p class="muted">Shown one after the other, top to bottom, then again.</p>
+        <ul class="screen-pages" id="screenPages">
+          <li data-page="code">
+            <div class="screen-page">
+              <input type="checkbox" aria-label="Show Access code">
+              <button type="button" class="screen-open"><canvas aria-hidden="true"></canvas><span><span>Access code</span><span class="muted sub"></span></span></button>
+              <button type="button" class="screen-move" data-by="-1" aria-label="Move Access code up"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 15 7-7 7 7"/></svg></button>
+              <button type="button" class="screen-move" data-by="1" aria-label="Move Access code down"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></button>
+            </div>
+          </li>
+          <li data-page="storage">
+            <div class="screen-page">
+              <input type="checkbox" aria-label="Show Storage and machine">
+              <button type="button" class="screen-open"><canvas aria-hidden="true"></canvas><span><span>Storage and machine</span><span class="muted sub"></span></span></button>
+              <button type="button" class="screen-move" data-by="-1" aria-label="Move Storage and machine up"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 15 7-7 7 7"/></svg></button>
+              <button type="button" class="screen-move" data-by="1" aria-label="Move Storage and machine down"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></button>
+            </div>
+          </li>
+          <li data-page="design">
+            <div class="screen-page">
+              <input type="checkbox" aria-label="Show Designs">
+              <button type="button" class="screen-open" aria-expanded="false"><canvas aria-hidden="true"></canvas><span><span>Designs</span><span class="muted sub"></span><span class="edit"></span></span></button>
+              <button type="button" class="screen-move" data-by="-1" aria-label="Move Designs up"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 15 7-7 7 7"/></svg></button>
+              <button type="button" class="screen-move" data-by="1" aria-label="Move Designs down"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></button>
+            </div>
+            <div class="screen-options hidden">
+              <div class="screen-fields">
+                <label class="muted">From<select id="screenFrom"></select></label>
+                <label class="muted">Which designs<select id="screenNewest">
+                  <option value="0">All designs, 3 each time</option>
+                  <option value="1">The newest one</option>
+                  <option value="3">The 3 newest</option>
+                  <option value="5">The 5 newest</option>
+                  <option value="10">The 10 newest</option>
+                </select></label>
+                <label class="muted" id="screenOrderField">In which order<select id="screenOrder">
+                  <option value="new">Newest first</option>
+                  <option value="name">A to Z</option>
+                  <option value="shuffle">Shuffled</option>
+                </select></label>
+              </div>
+              <label class="screen-check" id="screenInsideField"><input type="checkbox" id="screenInside"><span id="screenInsideLabel"></span></label>
+              <div class="screen-matches"><span id="screenMatchText" role="status"></span><div id="screenMatches"></div></div>
+              <label class="screen-check"><input type="checkbox" id="screenFresh">Show a new design as soon as it is sent</label>
+              <fieldset>
+                <legend class="muted">Next to the picture</legend>
+                <div class="screen-checks" id="screenDetails">
+                  <label class="screen-check"><input type="checkbox" value="name">Name</label>
+                  <label class="screen-check"><input type="checkbox" value="size">Size</label>
+                  <label class="screen-check"><input type="checkbox" value="stitches">Stitches</label>
+                  <label class="screen-check"><input type="checkbox" value="colors">Colors</label>
+                </div>
+              </fieldset>
+            </div>
+          </li>
+          <li data-page="address">
+            <div class="screen-page">
+              <input type="checkbox" aria-label="Show Web page">
+              <button type="button" class="screen-open"><canvas aria-hidden="true"></canvas><span><span>Web page</span><span class="muted sub"></span></span></button>
+              <button type="button" class="screen-move" data-by="-1" aria-label="Move Web page up"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 15 7-7 7 7"/></svg></button>
+              <button type="button" class="screen-move" data-by="1" aria-label="Move Web page down"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></button>
+            </div>
+          </li>
+          <li data-page="wifi">
+            <div class="screen-page">
+              <input type="checkbox" aria-label="Show Wi-Fi">
+              <button type="button" class="screen-open"><canvas aria-hidden="true"></canvas><span><span>Wi-Fi</span><span class="muted sub"></span></span></button>
+              <button type="button" class="screen-move" data-by="-1" aria-label="Move Wi-Fi up"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 15 7-7 7 7"/></svg></button>
+              <button type="button" class="screen-move" data-by="1" aria-label="Move Wi-Fi down"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></button>
+            </div>
+          </li>
+          <li data-page="label">
+            <div class="screen-page">
+              <input type="checkbox" aria-label="Show Your text">
+              <button type="button" class="screen-open" aria-expanded="false"><canvas aria-hidden="true"></canvas><span><span>Your text</span><span class="muted sub"></span><span class="edit"></span></span></button>
+              <button type="button" class="screen-move" data-by="-1" aria-label="Move Your text up"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 15 7-7 7 7"/></svg></button>
+              <button type="button" class="screen-move" data-by="1" aria-label="Move Your text down"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></button>
+            </div>
+            <div class="screen-options hidden">
+              <label class="muted">Text<input type="text" id="screenText" maxlength="40" placeholder="Anna's machine" autocomplete="off"></label>
+              <div class="text-warning hidden" id="screenTextWarning" role="status">The screen can't show every one of these characters.</div>
+              <fieldset>
+                <legend class="muted">Color</legend>
+                <div class="screen-colors" id="screenColors"></div>
+              </fieldset>
+            </div>
+          </li>
+          <li data-page="picture">
+            <div class="screen-page">
+              <input type="checkbox" aria-label="Show Your picture">
+              <button type="button" class="screen-open" aria-expanded="false"><canvas aria-hidden="true"></canvas><span><span>Your picture</span><span class="muted sub"></span><span class="edit"></span></span></button>
+              <button type="button" class="screen-move" data-by="-1" aria-label="Move Your picture up"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 15 7-7 7 7"/></svg></button>
+              <button type="button" class="screen-move" data-by="1" aria-label="Move Your picture down"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></button>
+            </div>
+            <div class="screen-options hidden">
+              <div class="inline">
+                <button type="button" class="secondary" id="screenPictureChoose"></button>
+                <button type="button" class="danger" id="screenPictureRemove">Remove</button>
+                <input type="file" id="screenPictureFile" accept="image/*" class="hidden" aria-label="Picture for the screen">
+              </div>
+              <span class="muted">Cropped to fill the screen. It stays off the drive, so your machine never sees it.</span>
+            </div>
+          </li>
+        </ul>
+        <p class="muted">Sending, pairing and problems always take over the screen.</p>
+        <div class="screen-fields">
+          <label class="muted">Show each page for<select id="screenSlide"></select></label>
+          <label class="muted">Dim the screen after<select id="screenDim"></select></label>
+        </div>
+      </div>
+    </div>
+    <div class="screen-save">
+      <button type="button" class="link" id="screenReset">Back to default</button>
+      <div class="dialog-message muted" id="screenMessage" role="status"></div>
+      <button type="button" class="secondary" id="screenCancel">Close</button>
+      <button id="screenSave">Save</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="eraseDialog" aria-labelledby="eraseTitle">
@@ -1626,7 +2115,7 @@ footer .spacer {
   <button class="link" id="showCodeButton">Access code</button>
   <button class="link hidden" id="machineButton">Machine</button>
   <button class="link hidden" id="incomingButton">Incoming folder</button>
-  <button class="link hidden" id="rotateButton">Rotate screen</button>
+  <button class="link hidden" id="screenButton">Customize screen</button>
   <button class="link" id="rescanButton">Rescan drive</button>
   <button class="link" id="forgetWifiButton">Forget Wi-Fi</button>
   <button class="link hidden" id="formatButton">Format drive</button>
@@ -2067,11 +2556,6 @@ function showCode(visible) {
 
 let currentHostname = "";
 
-// The screen's rotation as the device last reported it.
-let rotation = 0;
-let rotationChanges = 0;
-let rotating = false;
-
 const CARD_PROBLEMS = {
   exFAT: "This card is formatted as exFAT, which the device and most embroidery machines can't read.",
   NTFS: "This card is formatted as NTFS, which the device and most embroidery machines can't read.",
@@ -2158,13 +2642,10 @@ byId("eraseForm").onsubmit = async (event) => {
 /** Fills in the header pill and the stat cards. */
 async function loadStatus() {
   try {
-    const changesBefore = rotationChanges;
     const machineBefore = machineChanges;
     const s = await (await fetch("/api/status")).json();
     // Only devices with a screen report a rotation.
-    byId("rotateButton").classList.toggle("hidden", s.rotation === undefined);
-    // An answer that was on its way while the screen was being turned is out of date.
-    if (s.rotation !== undefined && changesBefore === rotationChanges && !rotating) markRotation((rotation = s.rotation));
+    byId("screenButton").classList.toggle("hidden", s.rotation === undefined);
     const storageBroken = s.storageOk === false;
     byId("statusDot").className = "status-dot " + (storageBroken ? "error" : s.usbHost ? "good" : "warning");
     byId("statusText").textContent =
@@ -2183,7 +2664,7 @@ async function loadStatus() {
     // A card is never formatted this way; an unreadable one has its own button above.
     byId("formatButton").classList.toggle("hidden", s.storage === "SD" || (!storageBroken && !s.formatRecommended));
     showCard(s.card);
-    // As with the rotation: an answer that was on its way while saving is out of date.
+    // An answer that was on its way while saving is out of date.
     if (machineBefore === machineChanges && !savingMachine) setMachine(s.machine);
   } catch (error) {
     byId("statusDot").className = "status-dot error";
@@ -3385,7 +3866,7 @@ byId("renameForm").onsubmit = async (event) => {
 };
 
 // =====================================================================
-// Rotating the screen
+// Customizing the screen
 // =====================================================================
 
 // Degrees clockwise from the normal way, the name, and where the plug then is.
@@ -3410,59 +3891,574 @@ function rotationPicture(degrees) {
     '<rect ' + screen + ' rx="3" fill="#0f0f0e"/>' + content + "</svg>";
 }
 
-const rotateDialog = byId("rotateDialog");
-let wantedRotation = 0;
-
 byId("rotationChoices").innerHTML = ROTATIONS.map(([degrees, name, plug]) =>
-  '<label><input type="radio" name="rotation" value="' + degrees + '"><span>' + rotationPicture(degrees) +
-  "<b>" + name + "</b><small>" + plug + "</small></span></label>").join("");
+  '<label title="' + plug + '"><input type="radio" name="rotation" value="' + degrees + '" aria-label="' + name + ", " + plug +
+  '"><span>' + rotationPicture(degrees) + "<b>" + name + "</b></span></label>").join("");
 
-function markRotation(degrees) {
-  if (rotating) return;
-  const radio = document.querySelector('input[name="rotation"][value="' + degrees + '"]');
-  if (radio) radio.checked = true;
+const screenDialog = byId("screenDialog");
+const screenCanvas = byId("screenCanvas");
+const screenPages = byId("screenPages");
+const SCREEN_NAMES = {
+  code: "Access code", storage: "Storage and machine", design: "Designs",
+  address: "Web page", wifi: "Wi-Fi", label: "Your text", picture: "Your picture",
+};
+const LABEL_COLORS = [
+  ["teal", "Teal", "#2dd4bf"], ["amber", "Yellow", "#fbbf24"], ["pink", "Pink", "#f9a8d4"],
+  ["purple", "Purple", "#c084fc"], ["white", "White", "#f5f5f4"],
+];
+// "All designs" shows this many, then the next ones the time after; the firmware's SHOW_EACH_ROUND.
+const DESIGNS_AT_A_TIME = 3;
+// The way the device sits in the port is left as it is.
+const SCREEN_DEFAULTS = {
+  pages: "code,storage,design,-address,-wifi,-label,-picture", from: "*", inside: 1, newest: 0,
+  order: "new", fresh: 1, details: "name,size,stitches,colors", slide: 5, dim: 300,
+};
+
+let screenSaved = null;   // the settings as the device has them
+let screenDraft = null;   // and as changed here; draft.picture is true, false or the pixels of a new one
+let screenDesigns = [];   // the paths the device has previews of, newest first
+let screenAt = 0;         // which of screenSlides() is shown
+let screenRound = 0;      // how often the pages went by, for "All designs"
+let screenOnly = null;    // a page that is off, but looked at
+let screenPlaying = false;
+let screenSaving = false;
+let screenSince = 0;
+let screenShown = null;   // { key, frame }: what the big preview shows
+let screenAnimation = 0;
+const screenFrames = new Map(); // what was asked -> promise of { width, height, px }
+let screenQueue = Promise.resolve();
+
+byId("screenColors").innerHTML = LABEL_COLORS.map(([id, name, color]) =>
+  '<label title="' + name + '"><input type="radio" name="labelColor" value="' + id + '" aria-label="' + name +
+  '"><span style="background:' + color + '"></span></label>').join("");
+
+const pageList = (draft) => draft.pages.split(",").map((page) => ({ id: page.replace("-", ""), on: page[0] !== "-" }));
+const pageText = (pages) => pages.map((page) => (page.on ? "" : "-") + page.id).join(",");
+const formText = (values) =>
+  Object.entries(values).map(([key, value]) => key + "=" + encodeURIComponent(value)).join("&");
+const isUpright = () => screenDraft.rotation % 180 !== 0;
+
+/** The designs the Designs page goes through, in order. The device picks them the same way. */
+function pickedDesigns(draft) {
+  const from = draft.from.toLowerCase();
+  let list = screenDesigns.filter((path) => {
+    const folder = folderOf(path).toLowerCase();
+    return from === "*" || folder === from || (draft.inside && from && folder.startsWith(from + "/"));
+  });
+  if (draft.newest) list = list.slice(0, draft.newest);
+  if (draft.order === "name") list.sort((a, b) => fileName(a).toLowerCase().localeCompare(fileName(b).toLowerCase()));
+  // Only an example: the device shuffles again every time.
+  if (draft.order === "shuffle") {
+    const place = (path) => [...path].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 1009, 7);
+    list.sort((a, b) => place(a) - place(b));
+  }
+  return list;
 }
 
-function showRotateMessage(text, kind) {
-  const message = byId("rotateMessage");
-  message.className = "dialog-message " + kind;
-  message.textContent = text;
+/** The designs shown this time round. */
+function designSlides(draft) {
+  const all = pickedDesigns(draft);
+  const count = draft.newest ? all.length : Math.min(DESIGNS_AT_A_TIME, all.length);
+  return Array.from({ length: count }, (_, i) => {
+    const index = (screenRound * count + i) % all.length;
+    return { page: "design", design: all[index], position: index + 1, total: all.length };
+  });
 }
 
-/** Sends the latest choice; choices made while one is on its way are sent after it. */
-async function rotateScreen(degrees) {
-  wantedRotation = degrees;
-  if (rotating) return;
-  rotating = true;
-  let problem = "";
-  while (!problem && wantedRotation !== rotation) {
-    const next = wantedRotation;
-    showRotateMessage("Rotating…", "muted");
-    try {
-      const response = await api("/api/display?rotation=" + next, { method: "POST" });
-      if (response.ok) {
-        rotation = next;
-        rotationChanges++;
-      } else {
-        problem = await errorText(response);
-      }
-    } catch (error) {
-      problem = "No connection to the device.";
+/** Everything that is shown until the pages start over. */
+function screenSlides() {
+  const slides = pageList(screenDraft).filter((page) => page.on).flatMap(({ id }) => {
+    if (id === "design") return designSlides(screenDraft);
+    if ((id === "label" && !screenDraft.text.trim()) || (id === "picture" && !screenDraft.picture)) return [];
+    return [{ page: id }];
+  });
+  return slides.length ? slides : [{ page: "storage" }];
+}
+
+function currentSlide() {
+  if (screenOnly) return (screenOnly === "design" && designSlides(screenDraft)[0]) || { page: screenOnly };
+  const slides = screenSlides();
+  return slides[screenAt % slides.length];
+}
+
+/** Has the device draw a page with the settings as they are here, so the preview is exactly right. */
+function screenFrame(slide) {
+  const upright = isUpright();
+  const [width, height] = upright ? [80, 160] : [160, 80];
+  if (slide.page === "picture" && screenDraft.picture.px) {
+    return Promise.resolve({ width, height, px: screenDraft.picture.px.subarray(upright ? 12800 : 0, upright ? 25600 : 12800) });
+  }
+  if (slide.page === "design" && !slide.design) return Promise.resolve(null);
+  const extra =
+    slide.page === "label" ? { text: screenDraft.text, color: screenDraft.color } :
+    slide.page === "design" ? { details: screenDraft.details } : {};
+  const body = formText({ ...slide, ...extra, upright: upright ? 1 : 0 });
+  if (!screenFrames.has(body)) {
+    // One at a time: the device answers one request after the other anyway.
+    const frame = screenQueue.then(async () => {
+      if (!screenDialog.open) return null;
+      const response = await api("/api/display/preview", { method: "POST", body });
+      if (!response.ok) return null;
+      return { width, height, px: new Uint16Array(await response.arrayBuffer()) };
+    }).catch(() => null);
+    screenQueue = frame;
+    screenFrames.set(body, frame);
+    frame.then((result) => {
+      if (!result) screenFrames.delete(body);
+    });
+    if (screenFrames.size > 80) screenFrames.delete(screenFrames.keys().next().value);
+  }
+  return screenFrames.get(body);
+}
+
+/** Paints RGB565 pixels; with `next` and `part` (0 to 1) the two slide past each other. */
+function paintFrame(canvas, frame, next, part = 0) {
+  const { width, height } = frame;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  canvas.classList.toggle("upright", height > width);
+  const context = canvas.getContext("2d");
+  const image = context.createImageData(width, height);
+  const shift = next ? Math.round(width * (1 - (1 - part) ** 3)) : 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const from = x + shift;
+      const color = from < width ? frame.px[y * width + from] : next.px[y * width + from - width];
+      const at = (y * width + x) * 4;
+      image.data[at] = ((color >> 11) * 255) / 31;
+      image.data[at + 1] = (((color >> 5) & 63) * 255) / 63;
+      image.data[at + 2] = ((color & 31) * 255) / 31;
+      image.data[at + 3] = 255;
     }
   }
-  rotating = false;
-  markRotation(rotation);
-  showRotateMessage(problem, problem ? "text-error" : "muted");
+  context.putImageData(image, 0, 0);
 }
 
-byId("rotationChoices").onchange = (event) => rotateScreen(Number(event.target.value));
-byId("rotateButton").onclick = () => {
-  markRotation(rotation);
-  if (!rotating) showRotateMessage("", "muted");
-  rotateDialog.showModal();
-  document.querySelector('input[name="rotation"]:checked')?.focus();
+/** Draws a page on a canvas once it is there, unless the canvas is wanted for another by then. */
+async function drawPage(canvas, slide) {
+  const wanted = (canvas.wanted = {});
+  const frame = await screenFrame(slide);
+  if (frame && canvas.wanted === wanted) paintFrame(canvas, frame);
+}
+
+/** Draws the big preview; `slides`: moving on to the next page, as the device does it. */
+async function drawScreen(slides) {
+  const slide = currentSlide();
+  const wanted = (screenCanvas.wanted = {});
+  const frame = await screenFrame(slide);
+  if (!frame || screenCanvas.wanted !== wanted) return;
+  cancelAnimationFrame(screenAnimation);
+  const old = screenShown;
+  screenShown = frame;
+  if (!slides || !old || old.width !== frame.width || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    paintFrame(screenCanvas, frame);
+    return;
+  }
+  const start = performance.now();
+  const step = (now) => {
+    const part = Math.max(0, (now - start) / 280);
+    if (part >= 1) return paintFrame(screenCanvas, frame);
+    paintFrame(screenCanvas, old, frame, part);
+    screenAnimation = requestAnimationFrame(step);
+  };
+  screenAnimation = requestAnimationFrame(step);
+}
+
+const thumbs = new Map(); // path -> promise of a frame
+
+function drawThumb(canvas, path) {
+  if (!thumbs.has(path)) {
+    const thumb = screenQueue.then(async () => {
+      if (!screenDialog.open) return null;
+      const response = await api("/api/display/thumb?path=" + encodeURIComponent(path));
+      return response.ok ? { width: 72, height: 72, px: new Uint16Array(await response.arrayBuffer()) } : null;
+    }).catch(() => null);
+    screenQueue = thumb;
+    thumbs.set(path, thumb);
+  }
+  thumbs.get(path).then((frame) => frame && paintFrame(canvas, frame));
+}
+
+function describePage(id, on) {
+  const draft = screenDraft;
+  if (id === "code") {
+    return on ? "With the device's address" : "Hidden. Press the device's button to see it for 2 minutes.";
+  }
+  if (id === "storage") return "Free space, designs, machine connected";
+  if (id === "address") return "A QR code that opens this page";
+  if (id === "wifi") return "Network name, signal strength, address";
+  if (id === "label") return draft.text.trim() || "Type a text first, such as a name for this device";
+  if (id === "picture") return draft.picture ? draft.picture.name || "Fills the whole screen" : "Choose a picture first";
+  const count = pickedDesigns(draft).length;
+  if (!count) return "No designs here yet, so this page is skipped";
+  const which = !draft.newest ? "All designs" : draft.newest === 1 ? "The newest one" : "The " + draft.newest + " newest";
+  const where = draft.from === "*" ? "" : draft.from ? " in " + draft.from.replaceAll("/", " / ") : " at the top level";
+  return which + where;
+}
+
+function matchText(count) {
+  if (!count) return "No designs here yet. The page is skipped until there is one.";
+  if (count === 1) return "Shows this design:";
+  if (screenDraft.newest || count <= DESIGNS_AT_A_TIME) return "Shows these " + count + " designs:";
+  return "Shows " + DESIGNS_AT_A_TIME + " of these " + count + " designs every time this screen is shown, then the next " +
+    DESIGNS_AT_A_TIME + ":";
+}
+
+/** Fills a select, adding the current value if the usual choices don't have it. */
+function fillSelect(select, options, value, describe) {
+  if (!options.some(([option]) => String(option) === String(value))) options = [...options, [value, describe(value)]];
+  select.replaceChildren(...options.map(([option, text]) => new Option(text, option)));
+  select.value = String(value);
+}
+
+function describeTime(seconds) {
+  if (seconds % 60 || !seconds) return seconds + " seconds";
+  return seconds === 60 ? "1 minute" : seconds / 60 + " minutes";
+}
+
+const screenChanged = () => Object.keys(screenSaved).some((key) => screenSaved[key] !== screenDraft[key]);
+
+function showScreenMessage(text, kind = "muted") {
+  byId("screenMessage").className = "dialog-message " + kind;
+  byId("screenMessage").textContent = text;
+}
+
+/** Shows which page the preview is at. */
+function showPlace() {
+  const slides = screenSlides();
+  byId("screenCaption").textContent = SCREEN_NAMES[currentSlide().page];
+  screenCanvas.setAttribute("aria-label", "Preview: " + SCREEN_NAMES[currentSlide().page]);
+  byId("screenPlace").textContent = screenOnly
+    ? "Not on the device: this page is off"
+    : "Screen " + ((screenAt % slides.length) + 1) + " of " + slides.length;
+  byId("screenPlay").setAttribute("aria-label", screenPlaying ? "Pause" : "Play");
+  byId("screenPlay").innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="' +
+    (screenPlaying ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z") + '"/></svg>';
+}
+
+/** Puts the draft into every control of the dialog. */
+function showScreenSettings() {
+  const draft = screenDraft;
+  const pages = pageList(draft);
+  const row = (id) => screenPages.querySelector('[data-page="' + id + '"]');
+  // Moving a row takes the focus from its buttons, so only when the order changed.
+  if (pages.some(({ id }, i) => screenPages.children[i] !== row(id))) screenPages.append(...pages.map(({ id }) => row(id)));
+  pages.forEach(({ id, on }, i) => {
+    const item = row(id);
+    const check = item.querySelector(".screen-page input");
+    check.checked = on;
+    check.disabled = id === "picture" && !draft.picture;
+    item.classList.toggle("off", !on);
+    item.querySelector(".sub").textContent = describePage(id, on);
+    item.querySelector('[data-by="-1"]').disabled = i === 0;
+    item.querySelector('[data-by="1"]').disabled = i === pages.length - 1;
+    const edit = item.querySelector(".edit");
+    if (edit) edit.textContent = item.classList.contains("open") ? "Close" : "Edit";
+    const canvas = item.querySelector("canvas");
+    canvas.classList.toggle("upright", isUpright());
+    drawPage(canvas, (id === "design" && designSlides(draft)[0]) || { page: id });
+  });
+
+  const folders = new Set(deviceFolders);
+  const places = [["*", "The whole drive"], ["", "Top level"], ...[...folders].sort((a, b) => a.localeCompare(b)).map((f) => [f, f.replaceAll("/", " / ")])];
+  fillSelect(byId("screenFrom"), places, draft.from, (folder) => folder.replaceAll("/", " / "));
+  fillSelect(byId("screenNewest"), [...byId("screenNewest").options].map((option) => [option.value, option.text]), draft.newest,
+    (count) => "The " + count + " newest");
+  byId("screenOrder").value = draft.order;
+  byId("screenOrderField").classList.toggle("hidden", draft.newest === 1);
+  byId("screenInside").checked = draft.inside;
+  byId("screenInsideLabel").textContent = "Also folders inside " + draft.from;
+  byId("screenInsideField").classList.toggle("hidden",
+    !draft.from || draft.from === "*" || !deviceFolders.some((folder) => folder.startsWith(draft.from + "/")));
+  byId("screenFresh").checked = draft.fresh;
+  for (const box of byId("screenDetails").querySelectorAll("input")) box.checked = draft.details.split(",").includes(box.value);
+
+  const picked = pickedDesigns(draft);
+  const key = JSON.stringify(picked);
+  if (byId("screenMatches").dataset.key !== key) {
+    byId("screenMatches").dataset.key = key;
+    const most = 14;
+    byId("screenMatches").replaceChildren(...picked.slice(0, most).map((path) => {
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", fileName(path));
+      canvas.title = fileName(path);
+      return canvas;
+    }), ...(picked.length > most ? ["+" + (picked.length - most)] : []));
+  }
+  setText("screenMatchText", matchText(picked.length));
+  if (row("design").classList.contains("open")) {
+    byId("screenMatches").querySelectorAll("canvas").forEach((canvas, i) => drawThumb(canvas, picked[i]));
+  }
+
+  if (byId("screenText").value !== draft.text) byId("screenText").value = draft.text;
+  byId("screenTextWarning").classList.toggle("hidden", !/[^\x20-\x7e\xa0-\xff…]/.test(draft.text));
+  document.querySelector('input[name="labelColor"][value="' + draft.color + '"]').checked = true;
+  byId("screenPictureChoose").textContent = draft.picture ? "Choose another…" : "Choose a picture…";
+  byId("screenPictureRemove").classList.toggle("hidden", !draft.picture);
+
+  fillSelect(byId("screenSlide"), [3, 5, 10, 30, 60].map((s) => [s, describeTime(s)]), draft.slide, describeTime);
+  fillSelect(byId("screenDim"), [...[60, 300, 1800].map((s) => [s, describeTime(s)]), [0, "Never"]], draft.dim, describeTime);
+  document.querySelector('input[name="rotation"][value="' + draft.rotation + '"]').checked = true;
+  byId("screenDevice").dataset.rotation = draft.rotation;
+
+  const changed = screenChanged();
+  byId("screenSave").disabled = !changed || screenSaving;
+  byId("screenCancel").textContent = changed ? "Cancel" : "Close";
+  showPlace();
+  drawScreen(false);
+}
+
+/** Holds the preview on a page, even one that is off. */
+function lookAtPage(id) {
+  const at = screenSlides().findIndex((slide) => slide.page === id);
+  screenOnly = at < 0 ? id : null;
+  screenAt = Math.max(0, at);
+  screenRound = 0;
+  screenPlaying = false;
+}
+
+function changeScreen(change, page) {
+  Object.assign(screenDraft, change);
+  screenRound = 0;
+  showScreenMessage("");
+  if (page) lookAtPage(page);
+  showScreenSettings();
+}
+
+function moveScreen(by) {
+  screenSince = performance.now();
+  const count = screenSlides().length;
+  if (screenOnly) {
+    screenOnly = null;
+    screenAt = screenRound = 0;
+  } else {
+    screenAt = (screenAt % count) + by;
+    if (screenAt >= count) screenRound++;
+    if (screenAt < 0) screenRound = Math.max(0, screenRound - 1);
+    screenAt = (screenAt + count) % count;
+  }
+  showPlace();
+  drawScreen(by > 0);
+}
+
+setInterval(() => {
+  if (!screenDialog.open || !screenDraft) return;
+  const part = (performance.now() - screenSince) / 1000 / screenDraft.slide;
+  const moves = screenPlaying && screenSlides().length > 1;
+  byId("screenBar").style.width = "calc((100% - 20px) * " + (moves ? Math.min(1, part) : 0) + ")";
+  if (screenPlaying && part >= 1) moveScreen(1);
+}, 100);
+
+screenPages.onclick = (event) => {
+  const item = event.target.closest("li");
+  const button = event.target.closest("button");
+  if (!item || !button) return;
+  const id = item.dataset.page;
+  if (button.classList.contains("screen-open")) {
+    const options = item.querySelector(".screen-options");
+    const open = Boolean(options) && !item.classList.contains("open");
+    for (const other of screenPages.children) {
+      other.classList.toggle("open", open && other === item);
+      other.querySelector(".screen-options")?.classList.toggle("hidden", !open || other !== item);
+      if (other.querySelector(".screen-options")) {
+        other.querySelector(".screen-open").setAttribute("aria-expanded", String(open && other === item));
+      }
+    }
+    lookAtPage(id);
+    showScreenSettings();
+  } else if (button.classList.contains("screen-move")) {
+    const pages = pageList(screenDraft);
+    const from = pages.findIndex((page) => page.id === id);
+    pages.splice(from + Number(button.dataset.by), 0, pages.splice(from, 1)[0]);
+    changeScreen({ pages: pageText(pages) }, screenPlaying ? undefined : id);
+    // At the end of the list this button is off, so the other one takes the focus.
+    (button.disabled ? item.querySelector(".screen-move:not(:disabled)") : button).focus();
+  }
 };
-byId("rotateClose").onclick = () => rotateDialog.close();
+
+screenPages.addEventListener("change", (event) => {
+  if (!event.target.matches(".screen-page input")) return;
+  const id = event.target.closest("li").dataset.page;
+  const pages = pageList(screenDraft).map((page) => (page.id === id ? { id, on: event.target.checked } : page));
+  if (!pages.some((page) => page.on)) {
+    event.target.checked = true;
+    showScreenMessage("Keep at least one page on.", "text-warning");
+    return;
+  }
+  changeScreen({ pages: pageText(pages) }, event.target.checked ? id : undefined);
+  if (!event.target.checked) {
+    screenOnly = null;
+    screenAt = 0;
+    showPlace();
+    drawScreen(false);
+  }
+});
+
+byId("screenFrom").onchange = (event) => changeScreen({ from: event.target.value }, "design");
+byId("screenNewest").onchange = (event) => changeScreen({ newest: Number(event.target.value) }, "design");
+byId("screenOrder").onchange = (event) => changeScreen({ order: event.target.value }, "design");
+byId("screenInside").onchange = (event) => changeScreen({ inside: Number(event.target.checked) }, "design");
+byId("screenFresh").onchange = (event) => changeScreen({ fresh: Number(event.target.checked) }, "design");
+byId("screenDetails").onchange = () =>
+  changeScreen({ details: [...byId("screenDetails").querySelectorAll(":checked")].map((box) => box.value).join(",") }, "design");
+byId("screenColors").onchange = (event) => changeScreen({ color: event.target.value }, "label");
+byId("screenSlide").onchange = (event) => changeScreen({ slide: Number(event.target.value) });
+byId("screenDim").onchange = (event) => changeScreen({ dim: Number(event.target.value) });
+byId("rotationChoices").onchange = (event) => changeScreen({ rotation: Number(event.target.value) });
+
+let typing = 0;
+byId("screenText").oninput = () => {
+  clearTimeout(typing);
+  typing = setTimeout(takeScreenText, 300);
+};
+
+/** Phones type curly quotes, which the screen's font doesn't have. */
+function takeScreenText() {
+  clearTimeout(typing);
+  const input = byId("screenText");
+  const plain = input.value.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-");
+  if (plain === screenDraft.text) return;
+  // Typing the first text turns the page on; that is what it is typed for.
+  const first = !screenDraft.text.trim() && plain.trim();
+  const pages = pageList(screenDraft).map((page) => (first && page.id === "label" ? { ...page, on: true } : page));
+  // Assigning the same length keeps the cursor where it is.
+  if (plain !== input.value) {
+    const cursor = input.selectionStart;
+    input.value = plain;
+    input.setSelectionRange(cursor, cursor);
+  }
+  changeScreen({ text: plain, pages: pageText(pages) }, "label");
+}
+
+/** A picture as the screen's pixels, cropped to fill it: 160x80 and then 80x160. */
+function screenPixels(image) {
+  const px = new Uint16Array(25600);
+  let at = 0;
+  for (const [width, height] of [[160, 80], [80, 160]]) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    const scale = Math.max(width / image.width, height / image.height);
+    context.imageSmoothingQuality = "high";
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, (width - image.width * scale) / 2, (height - image.height * scale) / 2,
+      image.width * scale, image.height * scale);
+    const { data } = context.getImageData(0, 0, width, height);
+    for (let i = 0; i < data.length; i += 4) {
+      px[at++] = ((data[i] & 0xf8) << 8) | ((data[i + 1] & 0xfc) << 3) | (data[i + 2] >> 3);
+    }
+  }
+  return px;
+}
+
+byId("screenPictureChoose").onclick = () => byId("screenPictureFile").click();
+byId("screenPictureFile").onchange = (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  const image = new Image();
+  image.onload = () => {
+    // An SVG without a size of its own reports 0.
+    image.width ||= 160;
+    image.height ||= 80;
+    const pages = pageList(screenDraft).map((page) => (page.id === "picture" ? { ...page, on: true } : page));
+    changeScreen({ picture: { px: screenPixels(image), name: file.name }, pages: pageText(pages) }, "picture");
+    URL.revokeObjectURL(image.src);
+  };
+  image.onerror = () => {
+    URL.revokeObjectURL(image.src);
+    showScreenMessage("Can't read that picture.", "text-warning");
+  };
+  image.src = URL.createObjectURL(file);
+};
+byId("screenPictureRemove").onclick = () => {
+  let pages = pageList(screenDraft).map((page) => (page.id === "picture" ? { ...page, on: false } : page));
+  if (!pages.some((page) => page.on)) pages = pages.map((page) => (page.id === "storage" ? { ...page, on: true } : page));
+  changeScreen({ picture: false, pages: pageText(pages) }, "picture");
+};
+
+byId("screenPrevious").onclick = () => moveScreen(-1);
+byId("screenNext").onclick = () => moveScreen(1);
+byId("screenPlay").onclick = () => {
+  screenPlaying = !screenPlaying;
+  screenSince = performance.now();
+  if (screenOnly) moveScreen(1);
+  showPlace();
+};
+byId("screenReset").onclick = () => {
+  for (const item of screenPages.querySelectorAll(".open .screen-open")) item.click();
+  screenOnly = null;
+  screenAt = 0;
+  // The text and the picture are kept, only no longer shown.
+  changeScreen({ ...SCREEN_DEFAULTS });
+};
+byId("screenCancel").onclick = () => screenDialog.close();
+screenDialog.addEventListener("close", () => clearTimeout(typing));
+
+function takeScreen({ designs, ...settings }) {
+  if (designs) screenDesigns = designs;
+  screenSaved = settings;
+  screenDraft = { ...settings };
+}
+
+byId("screenButton").onclick = async () => {
+  byId("deviceMessage").textContent = "";
+  try {
+    const response = await api("/api/display");
+    if (response.status === 401) return;
+    if (!response.ok) throw new Error(await errorText(response));
+    takeScreen(await response.json());
+  } catch (error) {
+    byId("deviceMessage").textContent = "Can't read the screen's settings. Try again.";
+    return;
+  }
+  screenFrames.clear();
+  thumbs.clear();
+  delete byId("screenMatches").dataset.key;
+  screenShown = screenOnly = null;
+  screenAt = screenRound = 0;
+  screenPlaying = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  screenSince = performance.now();
+  for (const item of screenPages.querySelectorAll(".open .screen-open")) item.click();
+  showScreenMessage("");
+  screenDialog.showModal();
+  showScreenSettings();
+};
+
+byId("screenForm").onsubmit = async (event) => {
+  event.preventDefault();
+  takeScreenText();
+  if (screenSaving || !screenChanged()) return;
+  screenSaving = true;
+  byId("screenSave").disabled = true;
+  showScreenMessage("Saving…");
+  let problem = "";
+  try {
+    const { picture, ...settings } = screenDraft;
+    let response = { ok: true };
+    if (picture !== screenSaved.picture) {
+      response = await api("/api/display/picture", picture ? { method: "POST", body: picture.px } : { method: "DELETE" });
+    }
+    if (response.ok) response = await api("/api/display", { method: "POST", body: formText(settings) });
+    if (response.status === 401) {
+      screenDialog.close();
+    } else if (response.ok) {
+      const saved = await response.json();
+      // The new picture stays as it is here, which saves fetching it again.
+      takeScreen({ ...saved, picture: picture && saved.picture ? picture : saved.picture });
+    } else {
+      problem = await errorText(response);
+    }
+  } catch (error) {
+    problem = "No connection to the device.";
+  }
+  screenSaving = false;
+  showScreenSettings();
+  showScreenMessage(problem || "Saved. The device shows it now.", problem ? "text-error" : "text-success");
+};
 
 // Keyboard: Ctrl+A (Cmd+A on a Mac) checks every design, Escape clears.
 // Text boxes keep their normal Ctrl+A.

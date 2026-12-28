@@ -42,6 +42,7 @@
 #define PATH_BUF          160
 #define QUERY_BUF         320
 #define MOVE_QUERY_BUF    640 // two paths, each byte of which may arrive as %XX
+#define DISPLAY_BODY_MAX  1024
 #define MAX_UPLOAD        8388608u
 #define SPARE_BYTES       (16u * 1024u)
 #define DRAIN_CHUNK       512
@@ -1292,6 +1293,7 @@ static esp_err_t move_handler(httpd_req_t *req)
     }
     if (S_ISDIR(src_st.st_mode)) {
         follow_incoming(from, to);
+        display_follow_folder(from, to);
     }
     return send_string(req, "200 OK", "path", to);
 }
@@ -1540,39 +1542,309 @@ static esp_err_t hostname_handler(httpd_req_t *req)
     return send_json(req, "200 OK", body);
 }
 
-// POST /api/display?rotation=<0|90|180|270>: turns the screen.
+// Receives exactly len bytes, or fails.
+static bool receive_all(httpd_req_t *req, char *buf, size_t len)
+{
+    int stalls = 0;
+    for (size_t got = 0; got < len;) {
+        int r = httpd_req_recv(req, buf + got, len - got);
+        if (r == HTTPD_SOCK_ERR_TIMEOUT && ++stalls <= MAX_STALLS) {
+            continue;
+        }
+        if (r <= 0) {
+            return false;
+        }
+        stalls = 0;
+        got += (size_t)r;
+    }
+    return true;
+}
+
+// The parameters of a display request: the address's query, then those in the body, which has room
+// for a long text. NULL after having answered.
+static char *display_params(httpd_req_t *req, esp_err_t *result)
+{
+    size_t query = httpd_req_get_url_query_len(req);
+    char *params = req->content_len <= DISPLAY_BODY_MAX ? malloc(query + req->content_len + 2) : NULL;
+    if (!params) {
+        *result = req->content_len > DISPLAY_BODY_MAX
+                      ? reject_and_close(req, "400 Bad Request", "too long")
+                      : reject_and_close(req, "500 Internal Server Error", "out of memory");
+        return NULL;
+    }
+    size_t n = 0;
+    if (query > 0 && httpd_req_get_url_query_str(req, params, query + 1) == ESP_OK) {
+        n = query;
+        params[n++] = '&';
+    }
+    if (!receive_all(req, params + n, req->content_len)) {
+        free(params);
+        *result = ESP_FAIL;
+        return NULL;
+    }
+    params[n + req->content_len] = 0;
+    return params;
+}
+
+// Finds and decodes one parameter. False if it isn't there; *bad is set if it can't be right.
+static bool display_param(const char *params, const char *key, char *value, size_t size, bool *bad)
+{
+    char encoded[3 * SHOW_TEXT_BUF];
+    esp_err_t err = httpd_query_key_value(params, key, encoded, sizeof(encoded));
+    if (err == ESP_ERR_NOT_FOUND) {
+        return false;
+    }
+    if (err != ESP_OK || !url_decode(encoded, value, size) || !utf8_valid(value, strlen(value))) {
+        *bad = true;
+        return false;
+    }
+    return true;
+}
+
+// Applies every setting in the parameters. Returns the name of one with a wrong value, or NULL.
+static const char *display_apply(const char *params, show_settings_t *settings, int *given)
+{
+    char value[SHOW_TEXT_BUF];
+    for (const char *const *key = show_keys; *key; key++) {
+        bool bad = false;
+        if (display_param(params, *key, value, sizeof(value), &bad)) {
+            bool folder = strcmp(*key, "from") == 0 && value[0] && strcmp(value, "*") != 0;
+            bad = (folder && !folder_is_valid(value)) || !show_set(settings, *key, value);
+            ++*given;
+        }
+        if (bad) {
+            return *key;
+        }
+    }
+    return NULL;
+}
+
+static esp_err_t send_wrong_setting(httpd_req_t *req, const char *key)
+{
+    char message[48];
+    snprintf(message, sizeof(message), "invalid value for %s", key);
+    return send_error(req, "400 Bad Request", message);
+}
+
+// The settings as JSON, and with `designs` also the paths the slideshow can choose from.
+static esp_err_t send_display(httpd_req_t *req, bool designs)
+{
+    show_settings_t s;
+    display_settings(&s);
+    char pages[SHOW_LIST_BUF], details[SHOW_LIST_BUF], text[320];
+    show_pages_text(&s, pages);
+    show_details_text(&s, details);
+    listing_t l = {0};
+    snprintf(text, sizeof(text), "{\"rotation\":%d,\"pages\":\"%s\",\"inside\":%d,\"newest\":%d,\"order\":\"%s\"",
+             display_rotation(), pages, s.inside, s.newest, show_order_name(&s));
+    list_append(&l, text);
+    snprintf(text, sizeof(text), ",\"fresh\":%d,\"details\":\"%s\",\"color\":\"%s\",\"slide\":%d,\"dim\":%d",
+             s.fresh, details, show_color_name(&s), s.slide_s, s.dim_s);
+    list_append(&l, text);
+    list_append(&l, ",\"from\":\"");
+    list_append_escaped(&l, s.whole_drive ? "*" : s.from);
+    list_append(&l, "\",\"text\":\"");
+    list_append_escaped(&l, s.text);
+    list_append(&l, catalog_picture(false) ? "\",\"picture\":true" : "\",\"picture\":false");
+    if (designs) {
+        catalog_entry_t entry;
+        list_append(&l, ",\"designs\":[");
+        for (int i = 0; catalog_get(i, &entry); i++) {
+            list_append(&l, i ? ",\"" : "\"");
+            list_append_escaped(&l, entry.path);
+            list_append(&l, "\"");
+        }
+        list_append(&l, "]");
+    }
+    list_append(&l, "}");
+    esp_err_t err = l.oom ? send_error(req, "500 Internal Server Error", "out of memory") : send_json(req, "200 OK", l.buf);
+    free(l.buf);
+    return err;
+}
+
+static esp_err_t reject_no_screen(httpd_req_t *req)
+{
+    return reject_and_close(req, "404 Not Found", "this device has no screen");
+}
+
+// GET /api/display: what the screen shows.
+static esp_err_t display_get_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    return display_present() ? send_display(req, true) : reject_no_screen(req);
+}
+
+// POST /api/display?rotation=<0|90|180|270>&<setting>=<value>...: changes the settings that are
+// given, which may also be in the body. Nothing changes unless all of them are right.
 static esp_err_t display_handler(httpd_req_t *req)
 {
     if (!authorized(req)) {
         return reject_and_close(req, "401 Unauthorized", "access code required");
     }
     if (!display_present()) {
-        return reject_and_close(req, "404 Not Found", "this device has no screen");
+        return reject_no_screen(req);
+    }
+    esp_err_t result;
+    char *params = display_params(req, &result);
+    if (!params) {
+        return result;
     }
     static const struct {
         const char *text;
         int degrees;
     } rotations[] = {{"0", 0}, {"90", 90}, {"180", 180}, {"270", 270}};
-    char query[QUERY_BUF], value[8] = "";
+    char value[8] = "";
     int degrees = -1;
-    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
-        httpd_query_key_value(query, "rotation", value, sizeof(value)) == ESP_OK) {
-        for (size_t i = 0; i < sizeof(rotations) / sizeof(rotations[0]); i++) {
-            if (strcmp(value, rotations[i].text) == 0) {
-                degrees = rotations[i].degrees;
-            }
+    bool bad = false;
+    bool turn = display_param(params, "rotation", value, sizeof(value), &bad);
+    for (size_t i = 0; turn && i < sizeof(rotations) / sizeof(rotations[0]); i++) {
+        if (strcmp(value, rotations[i].text) == 0) {
+            degrees = rotations[i].degrees;
         }
     }
-    if (degrees < 0) {
+    show_settings_t settings;
+    display_settings(&settings);
+    int given = 0;
+    const char *wrong = display_apply(params, &settings, &given);
+    free(params);
+    if (wrong) {
+        return send_wrong_setting(req, wrong);
+    }
+    if (degrees < 0 && (turn || bad || given == 0)) {
         return send_error(req, "400 Bad Request", "rotation must be 0, 90, 180 or 270");
     }
-    drain_body(req, 0);
-    if (display_set_rotation(degrees) != ESP_OK) {
+    if (given > 0 && display_set_settings(&settings) != ESP_OK) {
+        return send_error(req, "500 Internal Server Error", "could not save the settings");
+    }
+    if (degrees >= 0 && display_set_rotation(degrees) != ESP_OK) {
         return send_error(req, "500 Internal Server Error", "could not save the rotation");
     }
-    char body[32];
-    snprintf(body, sizeof(body), "{\"rotation\":%d}", degrees);
-    return send_json(req, "200 OK", body);
+    return send_display(req, false);
+}
+
+static esp_err_t send_strip(void *ctx, const uint16_t *px, size_t bytes)
+{
+    return httpd_resp_send_chunk(ctx, (const char *)px, bytes);
+}
+
+// POST /api/display/preview?page=<page>&upright=<0|1>: one page as pixels, drawn with the settings
+// in the parameters but without saving them. A design needs its path, position and total.
+static esp_err_t display_preview_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    if (!display_present()) {
+        return reject_no_screen(req);
+    }
+    esp_err_t result;
+    char *params = display_params(req, &result);
+    if (!params) {
+        return result;
+    }
+    show_settings_t settings;
+    display_settings(&settings);
+    int given = 0, page = -1;
+    char design[REL_MAX + 1] = "", value[12];
+    bool bad = false;
+    const char *wrong = display_apply(params, &settings, &given);
+    if (display_param(params, "page", value, sizeof(value), &bad)) {
+        page = show_page_by_name(value);
+    }
+    display_param(params, "design", design, sizeof(design), &bad);
+    int position = display_param(params, "position", value, sizeof(value), &bad) ? atoi(value) : 0;
+    int total = display_param(params, "total", value, sizeof(value), &bad) ? atoi(value) : 0;
+    bool upright = query_flag(params, "upright");
+    free(params);
+    if (wrong || page < 0 || bad || position < 0 || total < 0 || position > CATALOG_MAX || total > CATALOG_MAX) {
+        return send_wrong_setting(req, wrong ? wrong : page < 0 ? "page" : "design");
+    }
+    add_cors(req);
+    httpd_resp_set_type(req, "application/octet-stream");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t err = display_preview(&settings, page, design, position, total, upright, send_strip, req);
+    if (err == ESP_ERR_NOT_FOUND) {
+        return send_error(req, "404 Not Found", "design not found");
+    }
+    if (err == ESP_ERR_NO_MEM) {
+        return send_error(req, "500 Internal Server Error", "out of memory");
+    }
+    return err == ESP_OK ? httpd_resp_send_chunk(req, NULL, 0) : ESP_FAIL;
+}
+
+// GET /api/display/thumb?path=<path>: a design's small preview as pixels. It is in the device's own
+// memory, so unlike the file it can be read without taking the drive from the machine.
+static esp_err_t display_thumb_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    char path[REL_MAX + 1];
+    if (!parse_query(req, path, sizeof(path), NULL, NULL)) {
+        return send_error(req, "400 Bad Request", "invalid path");
+    }
+    catalog_entry_t entry;
+    for (int i = 0; catalog_get(i, &entry); i++) {
+        if (strcasecmp(entry.path, path) == 0 && entry.preview) {
+            add_cors(req);
+            httpd_resp_set_type(req, "application/octet-stream");
+            httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+            return httpd_resp_send(req, (const char *)entry.preview, PREVIEW_SIZE * PREVIEW_SIZE * 2);
+        }
+    }
+    return send_error(req, "404 Not Found", "no preview");
+}
+
+// POST /api/display/picture: the body is the picture, for both ways up; see catalog.h.
+static esp_err_t display_picture_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    if (!display_present()) {
+        return reject_no_screen(req);
+    }
+    if (req->content_len != CATALOG_PICTURE_BYTES) {
+        return reject_and_close(req, "400 Bad Request", "wrong picture size");
+    }
+    char *chunk = malloc(CATALOG_PICTURE_CHUNK);
+    esp_err_t err = chunk ? catalog_picture_begin() : ESP_ERR_NO_MEM;
+    if (err != ESP_OK) {
+        free(chunk);
+        return reject_and_close(req, "500 Internal Server Error", "no room for a picture");
+    }
+    bool received = true;
+    for (size_t at = 0; at < CATALOG_PICTURE_BYTES && err == ESP_OK; at += CATALOG_PICTURE_CHUNK) {
+        size_t left = CATALOG_PICTURE_BYTES - at;
+        size_t want = left < CATALOG_PICTURE_CHUNK ? left : CATALOG_PICTURE_CHUNK;
+        received = receive_all(req, chunk, want);
+        err = received ? catalog_picture_write(at, chunk, want) : ESP_FAIL;
+    }
+    free(chunk);
+    esp_err_t ended = catalog_picture_end(err == ESP_OK);
+    if (!received) {
+        return ESP_FAIL;
+    }
+    if (err != ESP_OK || ended != ESP_OK) {
+        return reject_and_close(req, "500 Internal Server Error", "could not save the picture");
+    }
+    return send_no_content(req);
+}
+
+static esp_err_t display_picture_delete_handler(httpd_req_t *req)
+{
+    if (!authorized(req)) {
+        return reject_and_close(req, "401 Unauthorized", "access code required");
+    }
+    if (!display_present()) {
+        return reject_no_screen(req);
+    }
+    if (catalog_picture_remove() != ESP_OK) {
+        return send_error(req, "500 Internal Server Error", "could not remove the picture");
+    }
+    return send_no_content(req);
 }
 
 // POST /api/machine?id=<id>: remembers which machine the device is plugged into. An empty id clears it.
@@ -1842,7 +2114,12 @@ esp_err_t http_api_start(void)
         {.uri = "/api/forget-wifi", .method = HTTP_POST,   .handler = forget_wifi_handler},
         {.uri = "/api/hostname",    .method = HTTP_POST,   .handler = hostname_handler},
         {.uri = "/api/move",        .method = HTTP_POST,   .handler = move_handler},
+        {.uri = "/api/display",     .method = HTTP_GET,    .handler = display_get_handler},
         {.uri = "/api/display",     .method = HTTP_POST,   .handler = display_handler},
+        {.uri = "/api/display/preview", .method = HTTP_POST,   .handler = display_preview_handler},
+        {.uri = "/api/display/thumb",   .method = HTTP_GET,    .handler = display_thumb_handler},
+        {.uri = "/api/display/picture", .method = HTTP_POST,   .handler = display_picture_handler},
+        {.uri = "/api/display/picture", .method = HTTP_DELETE, .handler = display_picture_delete_handler},
         {.uri = "/api/machine",     .method = HTTP_POST,   .handler = machine_handler},
         {.uri = "/api/folder",      .method = HTTP_POST,   .handler = folder_create_handler},
         {.uri = "/api/folder",      .method = HTTP_DELETE, .handler = folder_delete_handler},
